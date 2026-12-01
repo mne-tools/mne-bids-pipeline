@@ -714,8 +714,8 @@ def average_full_epochs_decoding(
     # Now we can calculate some descriptive statistics on the mean scores.
     if n_subjects:
         contrast_score_stats["mean"] = mean_scores.mean()
-        contrast_score_stats["mean_min"] = mean_scores.min()
-        contrast_score_stats["mean_max"] = mean_scores.max()
+        contrast_score_stats["mean_min"] = np.min(mean_scores)
+        contrast_score_stats["mean_max"] = np.max(mean_scores)
 
         # Finally, bootstrap the mean, and calculate the
         # SD of the bootstrapped distribution: this is the standard error of

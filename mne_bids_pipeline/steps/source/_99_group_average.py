@@ -6,7 +6,6 @@ Source estimates are morphed to the ``fsaverage`` brain.
 from types import SimpleNamespace
 
 import mne
-import numpy as np
 from mne_bids import BIDSPath
 
 from mne_bids_pipeline._config_utils import (
@@ -180,12 +179,11 @@ def run_average(
     # for each session, only use subjects who actually have data for that session
     subjects = get_subjects_given_session(cfg, session)
     for condition in conditions:
-        stc = np.array(
-            [
-                mne.read_source_estimate(in_files.pop(f"{this_subject}-{condition}"))
-                for this_subject in subjects
-            ]
-        ).mean(axis=0)
+        stcs = [
+            mne.read_source_estimate(in_files.pop(f"{this_subject}-{condition}"))
+            for this_subject in subjects
+        ]
+        stc = sum(stcs[1:], stcs[0]) / len(stcs)
         out_files[condition] = _stc_path(
             cfg=cfg,
             subject=subject,

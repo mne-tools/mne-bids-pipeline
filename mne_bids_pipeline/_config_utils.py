@@ -817,7 +817,7 @@ def _get_task_contrasts(
 
 def _get_task_decoding_contrasts(
     config: SimpleNamespace, *, task: str | None
-) -> Iterable[tuple[str, str]]:
+) -> list[tuple[str, str]]:
     normalized_contrasts = []
     for contrast in _get_task_contrasts(contrasts=config.contrasts, task=task):
         # If a contrast is an `ArbitraryContrast` and satisfies

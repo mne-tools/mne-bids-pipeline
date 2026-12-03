@@ -177,7 +177,7 @@ def run_ica(
         these_epochs = make_epochs(
             subject=subject,
             session=session,
-            task=cfg.all_tasks[0],
+            task=cfg.runs_tasks[0][1],
             conditions=cfg.conditions,
             raw=raw,
             event_id=event_id,
@@ -330,7 +330,7 @@ def run_ica(
         exec_params=exec_params,
         subject=subject,
         session=session,
-        task=cfg.all_tasks[0],
+        task=cfg.runs_tasks[0][1],
     ) as report:
         report.add_epochs(
             epochs=epochs,

@@ -90,6 +90,18 @@ Whether to continue processing the dataset if some combinations of `subjects` an
 `sessions` are missing.
 """
 
+allow_missing_tasks: bool = False
+"""
+Whether to continue processing the dataset if some subjects (or sessions) are
+missing some of the requested [`task`][mne_bids_pipeline._config.task]s (if `False`,
+an error is raised). If `True`, each subject/session is processed with the tasks it
+has, the Maxwell filter reference task
+([`mf_reference_task`][mne_bids_pipeline._config.mf_reference_task]) falls back to
+the first available task, and the group average of each task uses the subjects that
+have it. A session with none of the requested tasks is treated as a missing session
+(see [`allow_missing_sessions`][mne_bids_pipeline._config.allow_missing_sessions]).
+"""
+
 task: str | Sequence[str] = ""
 """
 The task(s) to process.

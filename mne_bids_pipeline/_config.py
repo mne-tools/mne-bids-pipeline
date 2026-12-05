@@ -894,6 +894,24 @@ mf_mc_dist_limit: float = 0.005
 Minimum distance (m) to accept for cHPI position fitting.
 """
 
+mf_mc_adjust_dig: bool | dict[str, bool] = False
+"""
+Whether to adjust the cHPI coil digitization locations based on the coil positions
+localized at the start of each recording before fitting head positions. Useful when
+the digitized coil locations are inaccurate. Passed as `adjust_dig` to
+`mne.chpi.compute_chpi_locs` and `mne.chpi.compute_head_pos`.
+
+If `dict`, keys must have the form `"sub-X"` or `"sub-X_ses-Y"` (which takes
+precedence), plus optionally `"default"` for all other subjects/sessions. Subjects and
+sessions without an entry use `"default"` if given, else `False`.
+
+???+ example "Example"
+    Adjust the digitization only for sub-04 and for session 1 of sub-05:
+    ```python
+    mf_mc_adjust_dig = {"sub-04": True, "sub-05_ses-1": True}
+    ```
+"""
+
 mf_mc_weighted: bool = True
 """
 Whether to use smooth weighting for HPI during movement compensation.

@@ -6,7 +6,12 @@ from types import SimpleNamespace
 import mne
 from mne_bids import BIDSPath
 
-from mne_bids_pipeline._config_utils import _get_ss, _get_ssrt, get_runs_tasks
+from mne_bids_pipeline._config_utils import (
+    _get_ss,
+    _get_ssrt,
+    get_mf_mc_adjust_dig,
+    get_runs_tasks,
+)
 from mne_bids_pipeline._import_data import (
     _get_bids_path_in,
     _get_run_rest_noise_path,
@@ -104,7 +109,9 @@ def run_head_pos(
         t_window=cfg.mf_mc_t_window,
     )
     logger.info(**gen_log_kwargs(message="Estimating cHPI locations"))
-    chpi_locs = mne.chpi.compute_chpi_locs(raw.info, chpi_amplitudes)
+    chpi_locs = mne.chpi.compute_chpi_locs(
+        raw.info, chpi_amplitudes, adjust_dig=cfg.mf_mc_adjust_dig
+    )
     logger.info(**gen_log_kwargs(message="Estimating head positions"))
     kwargs = dict()
     spec = inspect.getfullargspec(mne.chpi.compute_head_pos)
@@ -115,6 +122,7 @@ def run_head_pos(
         chpi_locs,
         gof_limit=cfg.mf_mc_gof_limit,
         dist_limit=cfg.mf_mc_dist_limit,
+        adjust_dig=cfg.mf_mc_adjust_dig,
         **kwargs,
     )
     mne.chpi.write_head_pos(out_files[key], head_pos)
@@ -280,6 +288,9 @@ def get_config_head_pos(
         mf_mc_dist_limit=config.mf_mc_dist_limit,
         mf_mc_t_window=config.mf_mc_t_window,
         mf_mc_weighted=config.mf_mc_weighted,
+        mf_mc_adjust_dig=get_mf_mc_adjust_dig(
+            config.mf_mc_adjust_dig, subject=subject, session=session
+        ),
         **_import_data_kwargs(config=config, subject=subject, session=session),
     )
     return cfg

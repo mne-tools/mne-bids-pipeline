@@ -682,6 +682,24 @@ def get_eog_channels(
     return out
 
 
+def get_mf_mc_adjust_dig(
+    adjust_dig: bool | dict[str, bool],
+    *,
+    subject: str,
+    session: str | None,
+) -> bool:
+    if isinstance(adjust_dig, dict):
+        adjust_dig = {"default": False, **adjust_dig}
+    out = _get_channels_generic(
+        adjust_dig,
+        subject,
+        session,
+        variable_name="mf_mc_adjust_dig",
+    )
+    assert isinstance(out, bool)
+    return out
+
+
 def sanitize_cond_name(cond: str) -> str:
     cond = cond.replace("/", "").replace("_", "").replace("-", "").replace(" ", "")
     return cond

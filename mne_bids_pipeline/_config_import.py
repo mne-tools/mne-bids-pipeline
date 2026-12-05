@@ -447,6 +447,18 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
                 f"Missing entries in eog_channels:\n  {newline_indent.join(missing)}"
             )
 
+    if isinstance(config.mf_mc_adjust_dig, dict):
+        pattern = re.compile(r"^sub-[A-Za-z\d]+(_ses-[A-Za-z\d]+)?$")
+        if mismatch := sorted(
+            repr(key)
+            for key in config.mf_mc_adjust_dig
+            if key != "default" and not pattern.match(key)
+        ):
+            raise ConfigError(
+                "Malformed keys in mf_mc_adjust_dig dict, must be sub-<subject>, "
+                "sub-<subject>_ses-<session>, or default:\n  " + "\n  ".join(mismatch)
+            )
+
     reject = config.reject
     ica_reject = config.ica_reject
     if config.spatial_filter == "ica":

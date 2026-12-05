@@ -134,6 +134,12 @@ def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     config_path.write_text(bad_text)
     with pytest.raises(ConfigError, match="Malformed keys in ssp_ecg_channel dict:.*"):
         _import_config(config_path=config_path)
+    bad_text = working_text + "mf_mc_adjust_dig = {'01': True}\n"  # no sub- prefix
+    config_path.write_text(bad_text)
+    with pytest.raises(
+        ConfigError, match=r"(?s)Malformed keys in mf_mc_adjust_dig.*'01'"
+    ):
+        _import_config(config_path=config_path)
     # old values
     bad_text = working_text
     bad_text += "debug = True\n"

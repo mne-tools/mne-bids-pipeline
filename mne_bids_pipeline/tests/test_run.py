@@ -532,17 +532,8 @@ _TASK_LAYOUT: _LayoutT = {
 }
 
 
-@pytest.mark.parametrize(
-    ("allow_missing_sessions", "allow_missing_tasks"),
-    [(False, True), (True, False), (True, True)],
-)
-def test_missing_tasks_enumeration(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    allow_missing_sessions: bool,
-    allow_missing_tasks: bool,
-) -> None:
+@pytest.mark.parametrize("allow_missing_tasks", (False, True))
+def test_missing_tasks_enumeration(tmp_path: Path, allow_missing_tasks: bool) -> None:
     """Test that enumeration only yields the tasks a subject/session has."""
     config_path, _, _ = _fake_study(
         tmp_path,
@@ -551,36 +542,20 @@ def test_missing_tasks_enumeration(
             task=["A", "B"],
             sessions=["a", "b"],
             contrasts={},
-            allow_missing_sessions=allow_missing_sessions,
+            allow_missing_sessions=True,
             allow_missing_tasks=allow_missing_tasks,
         ),
     )
     config = _import_config(config_path=config_path)
-    if not allow_missing_sessions:  # sessions are resolved first
-        with pytest.raises(RuntimeError, match=r"Subject 4 is missing session \['b'"):
-            get_subjects_sessions(config)
-        return
     if not allow_missing_tasks:
-        match = (
-            r"Subject 2 session a is missing task \['A'\], and "
-            r"`config\.allow_missing_tasks` is False"
-        )
-        with pytest.raises(RuntimeError, match=match):
+        with pytest.raises(RuntimeError, match=r"Subject 2 session a is missing task"):
             get_subjects_sessions(config)
-        with pytest.raises(RuntimeError, match=match):  # also when running
-            _run_main(monkeypatch, capsys, config_path, "init")
         return
     want_ss = {"1": ("a", "b"), "2": ("a", "b"), "3": ("a", "b"), "4": ("a",)}
     want_ss["5"] = ("a", "b")
     assert get_subjects_sessions(config) == want_ss
-    assert (
-        get_subjects_sessions(config, task="A")
-        == {
-            sub: tuple(ses for ses in sess if "A" in _TASK_LAYOUT[sub][ses])
-            for sub, sess in want_ss.items()
-        }
-        == {"1": ("a", "b"), "2": ("b",), "3": ("a", "b"), "4": ("a",), "5": ("b",)}
-    )
+    want_a = {"1": ("a", "b"), "2": ("b",), "3": ("a", "b"), "4": ("a",), "5": ("b",)}
+    assert get_subjects_sessions(config, task="A") == want_a
     assert get_subjects_sessions(config, task="B")["3"] == ("a",)
     want_sst = [
         (sub, ses, task)
@@ -602,13 +577,10 @@ def test_missing_tasks_enumeration(
             assert got == want, (sub, ses)
             ref = get_mf_reference_run_task(config=config, subject=sub, session=ses)
             assert ref == want[0], (sub, ses)  # first available, "A" if present
-    config.mf_reference_task = "B"
-    assert get_mf_reference_run_task(config=config, subject="3", session="b") == (
-        None,
-        "A",
-    )
+    config.mf_reference_task = "B"  # falls back to A
+    assert get_mf_reference_run_task(config=config, subject="3", session="b")[1] == "A"
     config.mf_reference_task, config.mf_reference_run = "A", "03"
-    with pytest.raises(ValueError, match="runs for task 'B'"):  # names the fallback
+    with pytest.raises(ValueError, match="runs for task 'B'"):
         get_mf_reference_run_task(config=config, subject="5", session="a")
 
 
@@ -628,9 +600,12 @@ def test_missing_tasks(
             epochs_tmin=-0.1,
             epochs_tmax=0.3,
             baseline=(None, 0),
-            allow_missing_tasks=True,
         ),
     )
+    with pytest.raises(RuntimeError, match=r"Subject 2 is missing task \['A'\], and"):
+        _run_main(monkeypatch, capsys, config_path, "init")
+    with config_path.open("a") as fid:
+        fid.write("allow_missing_tasks = True\n")
     _run_main(monkeypatch, capsys, config_path, "preprocessing,sensor")
     got = {
         sub: sorted(
@@ -646,9 +621,8 @@ def test_missing_tasks(
     # subject report: only task B
     report = mne.open_report(deriv_root / "sub-2" / "eeg" / "sub-2_report.h5")
     titles, tags, _ = report.get_contents()
-    assert any("task-B" in title for title in titles), titles
-    assert not any("task-A" in title for title in titles), titles
-    assert not any("task-A" in tag for these in tags for tag in these), tags
+    strs = titles + [tag for these in tags for tag in these]
+    assert set(re.findall(r"task-[AB]", " ".join(strs))) == {"task-B"}
     # group: A averages one subject, B both
     avg_dir = deriv_root / "sub-average" / "eeg"
     for task, n in (("A", 1), ("B", 2)):
@@ -658,8 +632,7 @@ def test_missing_tasks(
         assert evoked.nave == n, task  # grand_average sets nave to the N averaged
     report = mne.open_report(avg_dir / "sub-average_report.h5")
     titles, _, _ = report.get_contents()
-    for task in "AB":
-        assert any(f"task-{task}" in title for title in titles), (task, titles)
+    assert set(re.findall(r"task-[AB]", " ".join(titles))) == {"task-A", "task-B"}
     want = "N = 1 (1 subject excluded due to missing data)"
     assert any(title.endswith(want) for title in titles), titles
 

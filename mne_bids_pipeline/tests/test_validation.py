@@ -1,5 +1,6 @@
 """Test the pipeline configuration import validator."""
 
+from contextlib import nullcontext
 from pathlib import Path
 from shutil import rmtree
 
@@ -132,13 +133,7 @@ def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # ecg_channel_dict key validation (keys in dict are well-formed)
     bad_text = working_text + "ssp_ecg_channel = {'sub-0_1': 'MEG0111'}\n"  # underscore
     config_path.write_text(bad_text)
-    with pytest.raises(ConfigError, match="Malformed keys in ssp_ecg_channel dict:.*"):
-        _import_config(config_path=config_path)
-    bad_text = working_text + "mf_mc_adjust_dig = {'01': True}\n"  # no sub- prefix
-    config_path.write_text(bad_text)
-    with pytest.raises(
-        ConfigError, match=r"(?s)Malformed keys in mf_mc_adjust_dig.*'01'"
-    ):
+    with pytest.raises(ConfigError, match="Malformed keys in ssp_ecg_channel dict"):
         _import_config(config_path=config_path)
     # old values
     bad_text = working_text
@@ -155,3 +150,33 @@ def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     config_path.write_text(bad_text)
     with pytest.raises(ValueError, match="cannot be the same"):
         _import_config(config_path=config_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "val"),
+    [
+        ("ssp_ecg_channel", "'ECG'"),
+        ("eog_channels", "['Fp1']"),
+        ("mf_mc_adjust_dig", "True"),
+    ],
+)
+def test_sub_ses_dict_validation(tmp_path: Path, name: str, val: str) -> None:
+    """Test validation of dicts keyed by subject/session."""
+    (tmp_path / "sub-1" / "eeg").mkdir(parents=True)
+    (tmp_path / "sub-1" / "eeg" / "sub-1_task-x_eeg.fif").touch()
+    base = f"bids_root = '{tmp_path}'\nch_types = ['eeg']\nconditions = ['foo']\n"
+    base += "subjects = ['1']\n"
+    for key, match in (
+        ("default", None),
+        ("sub-1", None),
+        ("sub-2", None if name == "mf_mc_adjust_dig" else f"Missing entries in {name}"),
+        ("01", f"(?s)Malformed keys in {name} dict.*'01'"),  # no sub- prefix
+    ):
+        # new file each time, else stale .pyc can be imported
+        config_path = tmp_path / f"config_{key.replace('-', '')}.py"
+        config_path.write_text(base + f"{name} = {{{key!r}: {val}}}\n")
+        ctx = (
+            nullcontext() if match is None else pytest.raises(ConfigError, match=match)
+        )
+        with ctx:
+            _import_config(config_path=config_path)

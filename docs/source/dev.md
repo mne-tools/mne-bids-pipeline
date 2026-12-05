@@ -29,6 +29,7 @@
 
 ### :bug: Bug fixes
 
+- Fixed config validation of subject/session dicts: [`ssp_ecg_channel`][mne_bids_pipeline._config.ssp_ecg_channel] now accepts the documented `"default"` key, and a missing subject in [`eog_channels`][mne_bids_pipeline._config.eog_channels] now raises an informative error instead of crashing (#1338 by @larsoner)
 - Fixed bug where the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for the empty-room or resting-state noise covariance) did not have [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] applied (#1323 by @larsoner)
 - Fixed crashes with [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] when the artifact channels are missing from the empty-room recording (which is now left unregressed) or when the filtered data were split across multiple files (#1323 by @larsoner)
 - Fixed ICA: fitting no longer crashes when a separate resting-state recording is present, artifact detection no longer uses the empty-room recording (which skipped EOG detection when it lacked EOG channels), ECG epochs are now created from all runs rather than only the first, and artifact-detection log messages now include the task (#1323 by @larsoner)

@@ -15,7 +15,13 @@ import numpy as np
 from mne_bids import BIDSPath
 
 from ._logging import gen_log_kwargs, logger
-from .typing import ArbitraryContrast, BaselineTypeT, ConditionsTypeT, ContrastSequenceT
+from .typing import (
+    AdjustDigT,
+    ArbitraryContrast,
+    BaselineTypeT,
+    ConditionsTypeT,
+    ContrastSequenceT,
+)
 
 try:
     _set_keys_arbitrary_contrast = set(ArbitraryContrast.__required_keys__)
@@ -683,11 +689,11 @@ def get_eog_channels(
 
 
 def get_mf_mc_adjust_dig(
-    adjust_dig: bool | dict[str, bool],
+    adjust_dig: AdjustDigT | dict[str, AdjustDigT],
     *,
     subject: str,
     session: str | None,
-) -> bool:
+) -> AdjustDigT:
     if isinstance(adjust_dig, dict):
         adjust_dig = {"default": False, **adjust_dig}
     out = _get_channels_generic(
@@ -696,7 +702,7 @@ def get_mf_mc_adjust_dig(
         session,
         variable_name="mf_mc_adjust_dig",
     )
-    assert isinstance(out, bool)
+    assert isinstance(out, bool) or out == "per-coil"
     return out
 
 

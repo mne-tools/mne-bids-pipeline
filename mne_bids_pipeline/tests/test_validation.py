@@ -193,8 +193,8 @@ def test_adjust_dig_per_coil(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
             with pytest.raises(ValueError, match="mf_mc_adjust_dig"):
                 _import_config(config_path=config_path)
             continue
+        monkeypatch.setattr(mne, "__version__", "1.14.0.dev0")  # dev is enough
         _import_config(config_path=config_path)
-        with monkeypatch.context() as m:
-            m.setattr(mne, "__version__", "1.13.0")
-            with pytest.raises(ConfigError, match="per-coil.*MNE-Python >= 1.14"):
-                _import_config(config_path=config_path)
+        monkeypatch.setattr(mne, "__version__", "1.13.2")
+        with pytest.raises(ConfigError, match="per-coil.*MNE-Python >= 1.14"):
+            _import_config(config_path=config_path)

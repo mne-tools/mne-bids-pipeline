@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from shutil import rmtree
 
+import mne
 import pytest
 
 from mne_bids_pipeline._config_import import ConfigError, _import_config
@@ -180,3 +181,20 @@ def test_sub_ses_dict_validation(tmp_path: Path, name: str, val: str) -> None:
         )
         with ctx:
             _import_config(config_path=config_path)
+
+
+def test_adjust_dig_per_coil(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that mf_mc_adjust_dig="per-coil" requires MNE >= 1.14."""
+    base = f"bids_root = '{tmp_path}'\nch_types = ['meg']\nconditions = ['foo']\n"
+    for ii, val in enumerate(("'per-coil'", "{'sub-1': 'per-coil'}", "'foo'")):
+        config_path = tmp_path / f"config_{ii}.py"  # new file to avoid stale .pyc
+        config_path.write_text(base + f"mf_mc_adjust_dig = {val}\n")
+        if val == "'foo'":
+            with pytest.raises(ValueError, match="mf_mc_adjust_dig"):
+                _import_config(config_path=config_path)
+            continue
+        _import_config(config_path=config_path)
+        with monkeypatch.context() as m:
+            m.setattr(mne, "__version__", "1.13.0")
+            with pytest.raises(ConfigError, match="per-coil.*MNE-Python >= 1.14"):
+                _import_config(config_path=config_path)

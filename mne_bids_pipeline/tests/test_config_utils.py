@@ -3,6 +3,7 @@
 import pathlib
 
 from mne_bids_pipeline._config_utils import get_mf_mc_adjust_dig, get_src_fname
+from mne_bids_pipeline.typing import AdjustDigT
 
 
 def test_get_src_fname(tmp_path: pathlib.Path) -> None:
@@ -30,9 +31,9 @@ def test_get_src_fname(tmp_path: pathlib.Path) -> None:
 
 def test_get_mf_mc_adjust_dig() -> None:
     """Test per-subject/session resolution of mf_mc_adjust_dig."""
-    for val in (True, False):
-        assert get_mf_mc_adjust_dig(val, subject="01", session=None) is val
-    val = {"sub-01": True, "sub-02_ses-b": True}
+    for flag in (True, False):
+        assert get_mf_mc_adjust_dig(flag, subject="01", session=None) is flag
+    val: dict[str, AdjustDigT] = {"sub-01": True, "sub-02_ses-b": True}
     assert get_mf_mc_adjust_dig(val, subject="01", session=None) is True
     assert get_mf_mc_adjust_dig(val, subject="01", session="a") is True
     assert get_mf_mc_adjust_dig(val, subject="02", session="a") is False  # implicit
@@ -40,3 +41,5 @@ def test_get_mf_mc_adjust_dig() -> None:
     val = {"default": True, "sub-01": False, "sub-02_ses-b": True}
     assert get_mf_mc_adjust_dig(val, subject="01", session="a") is False
     assert get_mf_mc_adjust_dig(val, subject="02", session="a") is True
+    val = {"sub-01": "per-coil"}
+    assert get_mf_mc_adjust_dig(val, subject="01", session=None) == "per-coil"

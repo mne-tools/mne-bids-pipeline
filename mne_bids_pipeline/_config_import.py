@@ -15,6 +15,7 @@ from typing import Any
 
 import mne
 import numpy as np
+from mne.utils import check_version
 from mne_bids import get_entity_vals
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -425,6 +426,14 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
         ("mf_mc_adjust_dig", False),  # missing means False
     ):
         _check_sub_ses_dict(config=config, name=name, require_all=require_all)
+    adjust_digs = config.mf_mc_adjust_dig
+    if not isinstance(adjust_digs, dict):
+        adjust_digs = {"": adjust_digs}
+    if "per-coil" in adjust_digs.values() and not check_version("mne", "1.14"):
+        raise ConfigError(
+            'mf_mc_adjust_dig="per-coil" requires MNE-Python >= 1.14, got '
+            f"{mne.__version__}"
+        )
 
     reject = config.reject
     ica_reject = config.ica_reject

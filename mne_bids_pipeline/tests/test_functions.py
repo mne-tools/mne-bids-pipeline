@@ -66,3 +66,35 @@ def test_all_functions_return(module_name: str) -> None:
             assert isinstance(r, ast.Call), what
             assert isinstance(r.func, ast.Name), what
             assert r.func.id in ("_prep_out_files", "_prep_out_files_path"), what
+
+
+@pytest.mark.parametrize("module_name", list(FLAT_MODULES))
+def test_get_config_gets_session(module_name: str) -> None:
+    """Test that main passes the session to get_config when it loops over them."""
+    module = FLAT_MODULES[module_name]
+    get_config = getattr(module, "get_config", None)
+    if get_config is None or "session" not in inspect.signature(get_config).parameters:
+        return
+    nodes = list(ast.walk(ast.parse(inspect.getsource(module.main))))
+    loop_names = {
+        n.id
+        for c in nodes
+        if isinstance(c, ast.comprehension)
+        for n in ast.walk(c.target)
+        if isinstance(n, ast.Name)
+    }
+    if "session" not in loop_names:
+        return
+    calls = [
+        c
+        for c in nodes
+        if isinstance(c, ast.Call)
+        and isinstance(c.func, ast.Name)
+        and c.func.id == "get_config"
+    ]
+    assert calls, f"{module_name}.main does not call get_config"
+    for call in calls:
+        assert "session" in [kw.arg for kw in call.keywords], (
+            f"{module_name}.main loops over sessions but does not pass them to "
+            "get_config"
+        )

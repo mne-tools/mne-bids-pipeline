@@ -27,6 +27,7 @@
 
 ### :bug: Bug fixes
 
+- Fixed ICA fitting crashing for a session that lacks a run present in another session of the same subject: the step looked up the runs of all of the subject's sessions instead of only the current one (#1339 by @funkekaiser)
 - Fixed bug where the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for the empty-room or resting-state noise covariance) did not have [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] applied (#1323 by @larsoner)
 - Fixed crashes with [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] when the artifact channels are missing from the empty-room recording (which is now left unregressed) or when the filtered data were split across multiple files (#1323 by @larsoner)
 - Fixed ICA: fitting no longer crashes when a separate resting-state recording is present, artifact detection no longer uses the empty-room recording (which skipped EOG detection when it lacked EOG channels), ECG epochs are now created from all runs rather than only the first, and artifact-detection log messages now include the task (#1323 by @larsoner)

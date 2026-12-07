@@ -63,6 +63,7 @@ _FORCE_EMPTY = _EXECUTION_OPTIONS + (
     "task_is_rest",
     "data_type",
     "allow_missing_sessions",
+    "allow_missing_tasks",
 )
 
 

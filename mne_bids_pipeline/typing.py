@@ -61,6 +61,8 @@ class ArbitraryContrast(TypedDict):
 
 ContrastSequenceT: TypeAlias = Sequence[tuple[str, str] | ArbitraryContrast]
 
+AdjustDigT: TypeAlias = bool | Literal["per-coil"]
+
 
 class LogKwargsT(TypedDict):
     """Container for logger keyword arguments."""

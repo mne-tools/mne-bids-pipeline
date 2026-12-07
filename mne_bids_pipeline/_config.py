@@ -9,6 +9,7 @@ from mne import Covariance
 from mne_bids import BIDSPath
 
 from mne_bids_pipeline.typing import (
+    AdjustDigT,
     BaselineTypeT,
     ConditionsTypeT,
     ContrastSequenceT,
@@ -88,6 +89,18 @@ allow_missing_sessions: bool = False
 """
 Whether to continue processing the dataset if some combinations of `subjects` and
 `sessions` are missing.
+"""
+
+allow_missing_tasks: bool = False
+"""
+Whether to continue processing the dataset if some subjects (or sessions) are
+missing some of the requested [`task`][mne_bids_pipeline._config.task]s (if `False`,
+an error is raised). If `True`, each subject/session is processed with the tasks it
+has, the Maxwell filter reference task
+([`mf_reference_task`][mne_bids_pipeline._config.mf_reference_task]) falls back to
+the first available task, and the group average of each task uses the subjects that
+have it. A session with none of the requested tasks is treated as a missing session
+(see [`allow_missing_sessions`][mne_bids_pipeline._config.allow_missing_sessions]).
 """
 
 task: str | Sequence[str] = ""
@@ -880,6 +893,27 @@ Minimum goodness of fit to accept for each cHPI coil.
 mf_mc_dist_limit: float = 0.005
 """
 Minimum distance (m) to accept for cHPI position fitting.
+"""
+
+mf_mc_adjust_dig: AdjustDigT | dict[str, AdjustDigT] = False
+"""
+Whether to adjust the cHPI coil digitization locations based on the coil positions
+localized at the start of each recording before fitting head positions. Useful when
+the digitized coil locations are inaccurate. Passed as `adjust_dig` to
+`mne.chpi.compute_chpi_locs` and `mne.chpi.compute_head_pos`. If `True`, coils are
+adjusted only when the summed discrepancy over all coils exceeds the stored limit; if
+`"per-coil"` (requires MNE-Python >= 1.14), every coil whose discrepancy exceeds the
+limit is adjusted regardless of the total.
+
+If `dict`, keys must have the form `"sub-X"` or `"sub-X_ses-Y"` (which takes
+precedence), plus optionally `"default"` for all other subjects/sessions. Subjects and
+sessions without an entry use `"default"` if given, else `False`.
+
+???+ example "Example"
+    Adjust the digitization only for sub-04 and for session 1 of sub-05:
+    ```python
+    mf_mc_adjust_dig = {"sub-04": True, "sub-05_ses-1": "per-coil"}
+    ```
 """
 
 mf_mc_weighted: bool = True

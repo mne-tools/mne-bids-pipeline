@@ -13,6 +13,8 @@
 - [`report_image_format`][mne_bids_pipeline._config.report_image_format] now accepts `dict(raster="webp-lossy")`, which encodes about as fast as PNG while producing reports roughly 3× smaller (requires MNE-Python ≥ 1.13) (#1304 by @larsoner)
 - Added the [`dask_cluster`][mne_bids_pipeline._config.dask_cluster] option to attach to an external Dask cluster, e.g. on an HPC system via [dask-jobqueue](https://jobqueue.dask.org) (SLURM, PBS, SGE, …), with [`dask_worker_startup_timeout`][mne_bids_pipeline._config.dask_worker_startup_timeout] controlling how long to wait for queued workers; step log messages now also reach each Dask worker's log (e.g., the SLURM job log) (#1307 by @larsoner)
 - Added [`eeg_online_reference_channel`][mne_bids_pipeline._config.eeg_online_reference_channel] to include the online reference electrode as a flat channel when computing an average EEG reference (#1184 by @jschepers and @larsoner)
+- Added [`allow_missing_tasks`][mne_bids_pipeline._config.allow_missing_tasks] to process subjects and sessions that lack some of the requested tasks. Each one is processed with the tasks it has. When it is `False` (the default), such datasets now fail at startup with an error naming the subject, session, and task so they can be added to `exclude_subjects` if needed (#1338 by @larsoner)
+- Added [`mf_mc_adjust_dig`][mne_bids_pipeline._config.mf_mc_adjust_dig] to adjust the cHPI coil digitization locations during head position estimation, optionally for only some subjects or sessions, including `"per-coil"` adjustment with MNE-Python ≥ 1.14 (#1338 by @larsoner)
 
 ### :warning: Behavior changes
 
@@ -27,6 +29,7 @@
 
 ### :bug: Bug fixes
 
+- Fixed config validation of subject/session dicts: [`ssp_ecg_channel`][mne_bids_pipeline._config.ssp_ecg_channel] now accepts the documented `"default"` key, and a missing subject in [`eog_channels`][mne_bids_pipeline._config.eog_channels] now raises an informative error instead of crashing (#1338 by @larsoner)
 - Fixed bug where the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for the empty-room or resting-state noise covariance) did not have [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] applied (#1323 by @larsoner)
 - Fixed crashes with [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] when the artifact channels are missing from the empty-room recording (which is now left unregressed) or when the filtered data were split across multiple files (#1323 by @larsoner)
 - Fixed ICA: fitting no longer crashes when a separate resting-state recording is present, artifact detection no longer uses the empty-room recording (which skipped EOG detection when it lacked EOG channels), ECG epochs are now created from all runs rather than only the first, and artifact-detection log messages now include the task (#1323 by @larsoner)
@@ -41,6 +44,7 @@
 - Fixed a small CSP labeling glitch in the report. (#1241 by @hoechenberger)
 - Fixed bug where [`on_error`][mne_bids_pipeline._config.on_error] `"continue"` and `"debug"` were not respected by the `init` and `freesurfer/recon_all` steps, which could abort the whole run instead of moving on to (or debugging) the next subject (#1022 by @larsoner)
 - The pipeline now recognizes source space files named with a dash between the spacing letters and number (e.g., `sample-oct-6-src.fif`), avoiding needless recomputation (#1047 by @larsoner)
+- Fixed the group-average report titles when subjects are excluded for missing data (e.g., `N = 11 subjects excluded …` for one of two subjects), and the [`mf_reference_run`][mne_bids_pipeline._config.mf_reference_run] error message, which now names the task whose runs were checked (#1338 by @larsoner)
 
 [//5]: # (### :books: Documentation)
 

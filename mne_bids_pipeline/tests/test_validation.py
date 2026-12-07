@@ -1,8 +1,10 @@
 """Test the pipeline configuration import validator."""
 
+from contextlib import nullcontext
 from pathlib import Path
 from shutil import rmtree
 
+import mne
 import pytest
 
 from mne_bids_pipeline._config_import import ConfigError, _import_config
@@ -132,7 +134,7 @@ def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # ecg_channel_dict key validation (keys in dict are well-formed)
     bad_text = working_text + "ssp_ecg_channel = {'sub-0_1': 'MEG0111'}\n"  # underscore
     config_path.write_text(bad_text)
-    with pytest.raises(ConfigError, match="Malformed keys in ssp_ecg_channel dict:.*"):
+    with pytest.raises(ConfigError, match="Malformed keys in ssp_ecg_channel dict"):
         _import_config(config_path=config_path)
     # old values
     bad_text = working_text
@@ -149,3 +151,50 @@ def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     config_path.write_text(bad_text)
     with pytest.raises(ValueError, match="cannot be the same"):
         _import_config(config_path=config_path)
+
+
+@pytest.mark.parametrize(
+    ("name", "val"),
+    [
+        ("ssp_ecg_channel", "'ECG'"),
+        ("eog_channels", "['Fp1']"),
+        ("mf_mc_adjust_dig", "True"),
+    ],
+)
+def test_sub_ses_dict_validation(tmp_path: Path, name: str, val: str) -> None:
+    """Test validation of dicts keyed by subject/session."""
+    (tmp_path / "sub-1" / "eeg").mkdir(parents=True)
+    (tmp_path / "sub-1" / "eeg" / "sub-1_task-x_eeg.fif").touch()
+    base = f"bids_root = '{tmp_path}'\nch_types = ['eeg']\nconditions = ['foo']\n"
+    base += "subjects = ['1']\n"
+    for key, match in (
+        ("default", None),
+        ("sub-1", None),
+        ("sub-2", None if name == "mf_mc_adjust_dig" else f"Missing entries in {name}"),
+        ("01", f"(?s)Malformed keys in {name} dict.*'01'"),  # no sub- prefix
+    ):
+        # new file each time, else stale .pyc can be imported
+        config_path = tmp_path / f"config_{key.replace('-', '')}.py"
+        config_path.write_text(base + f"{name} = {{{key!r}: {val}}}\n")
+        ctx = (
+            nullcontext() if match is None else pytest.raises(ConfigError, match=match)
+        )
+        with ctx:
+            _import_config(config_path=config_path)
+
+
+def test_adjust_dig_per_coil(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that mf_mc_adjust_dig="per-coil" requires MNE >= 1.14."""
+    base = f"bids_root = '{tmp_path}'\nch_types = ['meg']\nconditions = ['foo']\n"
+    for ii, val in enumerate(("'per-coil'", "{'sub-1': 'per-coil'}", "'foo'")):
+        config_path = tmp_path / f"config_{ii}.py"  # new file to avoid stale .pyc
+        config_path.write_text(base + f"mf_mc_adjust_dig = {val}\n")
+        if val == "'foo'":
+            with pytest.raises(ValueError, match="mf_mc_adjust_dig"):
+                _import_config(config_path=config_path)
+            continue
+        monkeypatch.setattr(mne, "__version__", "1.14.0.dev0")  # dev is enough
+        _import_config(config_path=config_path)
+        monkeypatch.setattr(mne, "__version__", "1.13.2")
+        with pytest.raises(ConfigError, match="per-coil.*MNE-Python >= 1.14"):
+            _import_config(config_path=config_path)

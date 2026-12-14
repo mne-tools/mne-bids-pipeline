@@ -29,8 +29,11 @@ crop_runs = (0, 180)
 # Artifact correction.
 spatial_filter = "ica"
 process_raw_clean = False
-ica_algorithm = "picard-extended_infomax"
+ica_algorithm = "jamica"
 ica_max_iterations = 1000
+# 1e-6 is a good tolerance (default 1e-9 is rarely reached); 1e-5 finds the same ECG
+# component here in ~1/3 the iterations, so use it for speed
+ica_fit_params = dict(min_dll=1e-5)
 ica_l_freq = 1.0
 ica_n_components = 0.99
 

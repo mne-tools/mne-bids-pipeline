@@ -12,6 +12,8 @@
 - Report HDF5 and HTML files are no longer rewritten when a step did not modify the report (requires MNE-Python ≥ 1.13; older versions keep the previous always-save behavior) (#1300 by @larsoner)
 - [`report_image_format`][mne_bids_pipeline._config.report_image_format] now accepts `dict(raster="webp-lossy")`, which encodes about as fast as PNG while producing reports roughly 3× smaller (requires MNE-Python ≥ 1.13) (#1304 by @larsoner)
 - Added the [`dask_cluster`][mne_bids_pipeline._config.dask_cluster] option to attach to an external Dask cluster, e.g. on an HPC system via [dask-jobqueue](https://jobqueue.dask.org) (SLURM, PBS, SGE, …), with [`dask_worker_startup_timeout`][mne_bids_pipeline._config.dask_worker_startup_timeout] controlling how long to wait for queued workers; step log messages now also reach each Dask worker's log (e.g., the SLURM job log) (#1307 by @larsoner)
+- Added `"jamica"` as an [`ica_algorithm`][mne_bids_pipeline._config.ica_algorithm] option to fit a single-model adaptive mixture ICA (AMICA) decomposition using the [jamica](https://snesmaeili.github.io/jamica/) package (requires MNE-Python ≥ 1.13) (#1320 by @drammock)
+- Added [`ica_fit_params`][mne_bids_pipeline._config.ica_fit_params] config option to pass extra `fit_params` to `mne.preprocessing.ICA`, e.g. to loosen convergence tolerances (#1320 by @larsoner)
 - Added [`eeg_online_reference_channel`][mne_bids_pipeline._config.eeg_online_reference_channel] to include the online reference electrode as a flat channel when computing an average EEG reference (#1184 by @jschepers and @larsoner)
 - Added [`allow_missing_tasks`][mne_bids_pipeline._config.allow_missing_tasks] to process subjects and sessions that lack some of the requested tasks. Each one is processed with the tasks it has. When it is `False` (the default), such datasets now fail at startup with an error naming the subject, session, and task so they can be added to `exclude_subjects` if needed (#1338 by @larsoner)
 - Added [`mf_mc_adjust_dig`][mne_bids_pipeline._config.mf_mc_adjust_dig] to adjust the cHPI coil digitization locations during head position estimation, optionally for only some subjects or sessions, including `"per-coil"` adjustment with MNE-Python ≥ 1.14 (#1338 by @larsoner)
@@ -25,6 +27,7 @@
 ### :package: Requirements
 
 - Minimum supported versions were raised to Python 3.11, MNE-Python 1.8, MNE-BIDS 0.16, and joblib 1.4.1, following [SPEC 0](https://scientific-python.org/specs/spec-0000) (#1289 by @larsoner)
+- Added `jamica` as a dependency for the new [`ica_algorithm`][mne_bids_pipeline._config.ica_algorithm] option `"jamica"` (#1320 by @drammock)
 - The minimum supported Python version was raised to 3.11.5 so that patched versions of `soupsieve` (a transitive dependency via `jupyter-server-proxy`) can be installed (#1335 by @larsoner)
 
 ### :bug: Bug fixes

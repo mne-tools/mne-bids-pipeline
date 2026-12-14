@@ -577,6 +577,15 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
                 f"but got: ica_algorithm={repr(config.ica_algorithm)}"
             )
 
+    # JAMICA
+    if config.spatial_filter == "ica" and config.ica_algorithm == "jamica":
+        ok, version = check_version("mne", "1.13", return_version=True)
+        if not ok:
+            raise ConfigError(
+                'ica_algorithm="jamica" requires MNE-Python 1.13 or newer, but got: '
+                f"{version}"
+            )
+
 
 def _default_factory(key: str, val: Any) -> Any:
     # convert a default to a default factory if needed, having an explicit

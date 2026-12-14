@@ -20,7 +20,6 @@ import pandas as pd
 from mne.decoding import (
     GeneralizingEstimator,
     SlidingEstimator,
-    Vectorizer,
     cross_val_multiscore,
 )
 from mne_bids import BIDSPath
@@ -168,22 +167,19 @@ def run_time_decoding(
     verbose = get_parallel_backend_name(exec_params=exec_params) != "dask"
     with get_parallel_backend(exec_params):
         if scores is None:
-            # We can't use the full rank here because the number of samples can
-            # just be the number of epochs (which can be fewer than the number
-            # of channels).
+            # PCA goes outside the per-time estimator (fit on all epochs and
+            # times), and is unwhitened to keep the L2 penalty equivalent.
             pre_steps = _decoding_preproc_steps(
                 cfg=cfg,
                 subject=subject,
                 session=session,
                 task=task,
                 epochs=epochs,
-                pca=False,
+                whiten=False,
             )
-            clf = make_pipeline(
-                *pre_steps,
-                Vectorizer(),
-                LogReg(random_state=cfg.random_state),
-            )
+            # Unwhitened data are ill-conditioned (lbfgs needs ~10x the
+            # iterations); newton-cholesky copes and n_features <= rank is small
+            clf = LogReg(random_state=cfg.random_state, solver="newton-cholesky")
             cv = StratifiedKFold(
                 shuffle=True,
                 random_state=cfg.random_state,
@@ -206,7 +202,7 @@ def run_time_decoding(
                 cv_scoring_n_jobs = exec_params.n_jobs
 
             scores = cross_val_multiscore(
-                estimator,
+                make_pipeline(*pre_steps, estimator),
                 X=epochs.get_data(),
                 y=np.r_[np.ones(n_cond1), np.zeros(n_cond2)],
                 cv=cv,

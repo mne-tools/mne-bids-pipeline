@@ -17,11 +17,11 @@ from .typing import FloatArrayT
 class LogReg(LogisticRegression):  # type: ignore[misc]
     """Logistic Regression with fixed parameters suitable for our internal decoding."""
 
-    def __init__(self, *, random_state: int | None) -> None:
-        kwargs = dict(
-            random_state=random_state,
-            solver="liblinear",  # much faster than the default
-        )
+    def __init__(self, *, random_state: int | None, solver: str = "lbfgs") -> None:
+        # liblinear was faster than the default lbfgs but is deprecated in 1.10
+        if not check_version("sklearn", "1.10"):
+            solver = "liblinear"
+        kwargs: dict[str, Any] = dict(random_state=random_state, solver=solver)
         # TODO: Once we require sklearn 1.8 we should drop n_jobs
         if not check_version("sklearn", "1.8"):
             kwargs["n_jobs"] = 1
@@ -132,21 +132,13 @@ def _decoding_preproc_steps(
     session: str | None,
     task: str | None,
     epochs: mne.BaseEpochs,
-    pca: bool = True,
+    whiten: bool = True,
 ) -> list[BaseEstimator]:
-    scaler = mne.decoding.Scaler(epochs.info)
-    steps = [scaler]
-    if pca:
-        ranks = _get_rank(
-            cfg=cfg, subject=subject, session=session, inst=epochs, log=False
-        )
-        rank = sum(ranks.values())
-        msg = f"Reducing data dimension via PCA; new rank: {rank} (from {ranks})."
-        logger.info(**gen_log_kwargs(message=msg))
-        steps.append(
-            mne.decoding.UnsupervisedSpatialFilter(
-                PCA(rank, whiten=True),
-                average=False,
-            )
-        )
-    return steps
+    ranks = _get_rank(cfg=cfg, subject=subject, session=session, inst=epochs, log=False)
+    rank = sum(ranks.values())
+    msg = f"Reducing data dimension via PCA; new rank: {rank} (from {ranks})."
+    logger.info(**gen_log_kwargs(message=msg))
+    return [
+        mne.decoding.Scaler(epochs.info),
+        mne.decoding.UnsupervisedSpatialFilter(PCA(rank, whiten=whiten), average=False),
+    ]

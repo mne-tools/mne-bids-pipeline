@@ -82,3 +82,13 @@ def test_plot_full_epochs_handles_contrast_specific_effective_n() -> None:
         assert "C vs. D: N=1" in caption
     finally:
         plt.close(fig)
+
+
+@pytest.mark.parametrize("solver", ["lbfgs", "newton-cholesky"])
+def test_logreg_no_warnings(solver: str) -> None:
+    """Our LogReg should fit without (e.g., deprecation) warnings."""
+    rng = np.random.default_rng(0)
+    X = rng.standard_normal((40, 5))
+    y = np.arange(len(X)) % 2
+    clf = _decoding.LogReg(random_state=0, solver=solver).fit(X, y)
+    assert clf.score(X, y) > 0.5

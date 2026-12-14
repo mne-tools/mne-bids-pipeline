@@ -1563,6 +1563,20 @@ it converges quicker than the other algorithms; but e.g. for FastICA, this
 limit may be too low to achieve convergence.
 """
 
+ica_fit_params: dict[str, Any] = {}
+"""
+Extra `fit_params` to pass to `mne.preprocessing.ICA`, overriding those the pipeline
+sets for the chosen [`ica_algorithm`][mne_bids_pipeline._config.ica_algorithm].
+Use [`ica_max_iterations`][mne_bids_pipeline._config.ica_max_iterations] to set the
+maximum number of iterations.
+
+???+ example "Example"
+    Loosen the `"jamica"` log-likelihood convergence tolerance (default `1e-9`):
+    ```python
+    ica_fit_params = dict(min_dll=1e-6)
+    ```
+"""
+
 ica_n_components: float | int | None = None
 """
 MNE conducts ICA as a sort of a two-step procedure: First, a PCA is run

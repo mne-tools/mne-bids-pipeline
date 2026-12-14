@@ -303,6 +303,8 @@ def run_ica(
     elif algorithm == "extended_infomax":
         algorithm = "infomax"
         fit_params = dict(extended=True)
+    if cfg.ica_fit_params:
+        fit_params = {**(fit_params or {}), **cfg.ica_fit_params}
 
     ica = ICA(
         method=algorithm,
@@ -391,6 +393,7 @@ def get_config(
         ica_algorithm=config.ica_algorithm,
         ica_n_components=config.ica_n_components,
         ica_max_iterations=config.ica_max_iterations,
+        ica_fit_params=config.ica_fit_params,
         ica_decim=config.ica_decim,
         ica_reject=config.ica_reject,
         ica_use_icalabel=config.ica_use_icalabel,

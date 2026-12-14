@@ -16,6 +16,7 @@ from mne_bids_pipeline._config_utils import (
     _bids_kwargs,
     _get_rank,
     _get_ss,
+    _get_tasks_ss,
     _restrict_analyze_channels,
     get_eeg_reference,
     get_noise_cov_bids_path,
@@ -45,11 +46,18 @@ def get_input_fnames_cov(
     session: str | None,
 ) -> dict[str, BIDSPath | str]:
     cov_type = _get_cov_type(cfg)
+    tasks = _get_tasks_ss(
+        root=cfg.bids_root,
+        datatype=cfg.datatype,
+        tasks=cfg.all_tasks,
+        subject=subject,
+        session=session,
+    )
     in_files: InFilesT = dict()
     fname_epochs = BIDSPath(
         subject=subject,
         session=session,
-        task=cfg.all_tasks[0],
+        task=tasks[0],
         acquisition=cfg.acq,
         run=None,
         recording=cfg.rec,
@@ -66,7 +74,7 @@ def get_input_fnames_cov(
     in_files["report_info"] = report_info
     in_files_broad: dict[str, BIDSPath | str] = dict()
     _update_for_splits(in_files, "report_info", single=True)
-    for task in cfg.all_tasks:
+    for task in tasks:
         fname_evoked = fname_epochs.copy().update(
             suffix="ave", processing=None, check=False, task=task
         )
@@ -96,7 +104,7 @@ def get_input_fnames_cov(
         )
     else:
         assert cov_type == "epochs", cov_type
-        for task in cfg.all_tasks:
+        for task in tasks:
             key = f"epochs_task-{task}"
             in_files[key] = fname_epochs.copy().update(task=task)
             _update_for_splits(in_files, key, single=True)
@@ -199,7 +207,13 @@ def retrieve_custom_cov_rank(
     epochs_bids_path = BIDSPath(
         subject=subject,
         session=session,
-        task=cfg.all_tasks[0],
+        task=_get_tasks_ss(
+            root=cfg.bids_root,
+            datatype=cfg.datatype,
+            tasks=cfg.all_tasks,
+            subject=subject,
+            session=session,
+        )[0],
         acquisition=cfg.acq,
         run=None,
         processing="clean",

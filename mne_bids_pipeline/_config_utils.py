@@ -15,7 +15,13 @@ import numpy as np
 from mne_bids import BIDSPath
 
 from ._logging import gen_log_kwargs, logger
-from .typing import ArbitraryContrast, BaselineTypeT, ConditionsTypeT, ContrastSequenceT
+from .typing import (
+    AdjustDigT,
+    ArbitraryContrast,
+    BaselineTypeT,
+    ConditionsTypeT,
+    ContrastSequenceT,
+)
 
 try:
     _set_keys_arbitrary_contrast = set(ArbitraryContrast.__required_keys__)
@@ -99,9 +105,11 @@ def _get_datatypes_cached(root: pathlib.Path) -> tuple[str, ...]:
 
 
 def _get_ignore_datatypes(config: SimpleNamespace) -> tuple[str, ...]:
-    _all_datatypes = _get_datatypes_cached(root=config.bids_root)
-    _ignore_datatypes = set(_all_datatypes) - set([get_datatype(config)])
-    return tuple(sorted(_ignore_datatypes))
+    return _ignore_datatypes(root=config.bids_root, datatype=get_datatype(config))
+
+
+def _ignore_datatypes(*, root: pathlib.Path, datatype: str) -> tuple[str, ...]:
+    return tuple(sorted(set(_get_datatypes_cached(root=root)) - set([datatype])))
 
 
 def get_subjects(config: SimpleNamespace) -> list[str]:
@@ -222,6 +230,36 @@ def _get_task_conditions_dict(
 
 def get_subjects_sessions(
     config: SimpleNamespace,
+    *,
+    task: str | None = None,
+) -> dict[str, tuple[None] | tuple[str, ...]]:
+    """Get the sessions to process for each subject (only those with ``task``)."""
+    subj_sessions = _get_subjects_sessions(config)
+    out: dict[str, tuple[None] | tuple[str, ...]] = dict()
+    for subject, sessions in subj_sessions.items():
+        keep = list()
+        for session in sessions:
+            tasks = get_tasks_ss(config=config, subject=subject, session=session)
+            missing = [t for t in get_tasks(config=config) if t not in tasks]
+            where = f"Subject {subject}"
+            if session is not None:
+                where += f" session {session}"
+            if not tasks:
+                raise RuntimeError(f"{where} has none of the requested tasks {missing}")
+            if missing and not config.allow_missing_tasks:
+                raise RuntimeError(
+                    f"{where} is missing task{_pl(missing)} {missing}, and "
+                    "`config.allow_missing_tasks` is False"
+                )
+            if task is None or task in tasks:
+                keep.append(session)
+        if keep:
+            out[subject] = tuple(keep)
+    return out
+
+
+def _get_subjects_sessions(
+    config: SimpleNamespace,
 ) -> dict[str, tuple[None] | tuple[str, ...]]:
     subjects = get_subjects(config)
     cfg_sessions = _get_sessions(config)
@@ -296,6 +334,69 @@ def get_subjects_given_session(
     return subjects
 
 
+def _allow_missing_sessions(
+    config: SimpleNamespace,
+    subjects_sessions: dict[str, tuple[None] | tuple[str, ...]],
+) -> bool:
+    """Whether get_subjects_given_session must use the (e.g., per-task) mapping."""
+    return bool(config.allow_missing_sessions) or (
+        subjects_sessions != get_subjects_sessions(config)
+    )
+
+
+def _get_ss_entity_kwargs(
+    *, root: pathlib.Path, datatype: str, subject: str, session: str | None
+) -> dict[str, Any]:
+    """Get get_entity_vals kwargs limiting sub-<subject> to a datatype and session."""
+    kwargs: dict[str, Any] = dict(
+        ignore_datatypes=_ignore_datatypes(root=root, datatype=datatype)
+    )
+    if session is not None:
+        sessions = _get_entity_vals_cached(
+            root / f"sub-{subject}", entity_key="session", **kwargs
+        )
+        kwargs["ignore_sessions"] = tuple(sorted(set(sessions) - set([session])))
+    return kwargs
+
+
+def _get_tasks_ss(
+    *,
+    root: pathlib.Path,
+    datatype: str,
+    tasks: list[str | None],
+    subject: str,
+    session: str | None,
+) -> list[str | None]:
+    """Get the given tasks that have data for a subject/session.
+
+    Takes the ``_bids_kwargs`` entries explicitly so that steps can call it with
+    their ``cfg``.
+    """
+    if subject == "average" or tasks == [None]:
+        return list(tasks)
+    have = _get_entity_vals_cached(
+        root / f"sub-{subject}",
+        entity_key="task",
+        **_get_ss_entity_kwargs(
+            root=root, datatype=datatype, subject=subject, session=session
+        ),
+    )
+    return [task for task in tasks if task in have]
+
+
+def get_tasks_ss(
+    *, config: SimpleNamespace, subject: str, session: str | None
+) -> list[str | None]:
+    """Get the requested tasks that have data for a subject/session."""
+    return _get_tasks_ss(
+        root=config.bids_root,
+        datatype=get_datatype(config),
+        tasks=get_tasks(config=config),
+        subject=subject,
+        session=session,
+    )
+
+
 def _get_runs_sst(
     *,
     config: SimpleNamespace,
@@ -307,17 +408,19 @@ def _get_runs_sst(
     if subject == "average":  # Used when creating the report
         return [None]
 
-    kwargs = dict(ignore_datatypes=_get_ignore_datatypes(config))
+    kwargs = _get_ss_entity_kwargs(
+        root=config.bids_root,
+        datatype=get_datatype(config),
+        subject=subject,
+        session=session,
+    )
     # Only traverse through the current subject's directory
     subj_root = config.bids_root / f"sub-{subject}"
-    # Limit to session of interest
-    if session is not None:
-        sessions = _get_entity_vals_cached(subj_root, entity_key="session", **kwargs)
-        kwargs["ignore_sessions"] = tuple(set(sessions) - set([session]))
-        del session
     # Limit to task of interest
     tasks = _get_entity_vals_cached(subj_root, entity_key="task", **kwargs)
     if task:
+        if task not in tasks:
+            return []  # rather than (None,): there is no recording of this task
         kwargs["ignore_tasks"] = tuple(set(tasks) - set([task]))
     del tasks
     # Get the runs for that task
@@ -423,14 +526,22 @@ def get_mf_reference_run_task(
         session=session,
         task=task,
     )
+    if not task_runs:  # task missing for this subject/session
+        task = get_tasks_ss(config=config, subject=subject, session=session)[0]
+        task_runs = _get_runs_sst(
+            config=config,
+            subject=subject,
+            session=session,
+            task=task,
+        )
     if config.mf_reference_run is not None:
         assert isinstance(config.mf_reference_run, str), type(config.mf_reference_run)
         run = config.mf_reference_run
         if run not in task_runs:
             raise ValueError(
                 f"You set mf_reference_run={config.mf_reference_run}, but your "
-                "dataset only contains the following runs for "
-                f"{config.mf_reference_task=}: {task_runs}"
+                f"dataset only contains the following runs for task {task!r}: "
+                f"{task_runs}"
             )
     else:
         run = task_runs[0]
@@ -483,7 +594,7 @@ def _get_sst(
     return [
         (subject, session, task)
         for subject, session in _get_ss(config=config)
-        for task in get_tasks(config=config)
+        for task in get_tasks_ss(config=config, subject=subject, session=session)
     ]
 
 
@@ -574,6 +685,24 @@ def get_eog_channels(
         variable_name="eog_channels",
     )
     assert isinstance(out, Sequence | None)  # mypy
+    return out
+
+
+def get_mf_mc_adjust_dig(
+    adjust_dig: AdjustDigT | dict[str, AdjustDigT],
+    *,
+    subject: str,
+    session: str | None,
+) -> AdjustDigT:
+    if isinstance(adjust_dig, dict):
+        adjust_dig = {"default": False, **adjust_dig}
+    out = _get_channels_generic(
+        adjust_dig,
+        subject,
+        session,
+        variable_name="mf_mc_adjust_dig",
+    )
+    assert isinstance(out, bool) or out == "per-coil"
     return out
 
 

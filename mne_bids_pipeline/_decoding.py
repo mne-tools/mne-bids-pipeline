@@ -18,10 +18,10 @@ class LogReg(LogisticRegression):  # type: ignore[misc]
     """Logistic Regression with fixed parameters suitable for our internal decoding."""
 
     def __init__(self, *, random_state: int | None) -> None:
-        kwargs = dict(
-            random_state=random_state,
-            solver="liblinear",  # much faster than the default
-        )
+        kwargs: dict[str, Any] = dict(random_state=random_state)
+        # liblinear was faster than the default lbfgs but is deprecated in 1.10
+        if not check_version("sklearn", "1.10"):
+            kwargs["solver"] = "liblinear"
         # TODO: Once we require sklearn 1.8 we should drop n_jobs
         if not check_version("sklearn", "1.8"):
             kwargs["n_jobs"] = 1

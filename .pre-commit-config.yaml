@@ -2,14 +2,14 @@ exclude: ^mne_bids_pipeline/steps/freesurfer/contrib/
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.8
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: ["--fix"]
       - id: ruff-format
 
   - repo: https://github.com/tombi-toml/tombi-pre-commit
-    rev: v1.5.5
+    rev: v1.11.3
     hooks:
       - id: tombi-lint
         exclude: ^uv\.lock$
@@ -18,7 +18,7 @@ repos:
 
   # checks the whole project in the uv.lock env, see [tool.ty.src] in pyproject.toml
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.82
+    rev: v0.0.115
     hooks:
       - id: ty
 

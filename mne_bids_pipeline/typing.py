@@ -61,6 +61,8 @@ class ArbitraryContrast(TypedDict):
 
 ContrastSequenceT: TypeAlias = Sequence[tuple[str, str] | ArbitraryContrast]
 
+AdjustDigT: TypeAlias = bool | Literal["per-coil"]
+
 
 class LogKwargsT(TypedDict):
     """Container for logger keyword arguments."""
@@ -70,7 +72,7 @@ class LogKwargsT(TypedDict):
 
 
 RunTypeT = Literal["experimental", "empty-room", "resting-state"]
-RunKindT = Literal["orig", "otp", "sss", "filt"]
+RunKindT = Literal["orig", "otp", "sss", "filt", "regress"]
 
 
 def assert_float_array_like(val: Any) -> FloatArrayT:

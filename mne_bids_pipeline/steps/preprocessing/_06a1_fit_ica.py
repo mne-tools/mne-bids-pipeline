@@ -31,6 +31,7 @@ from mne_bids_pipeline._import_data import (
 )
 from mne_bids_pipeline._logging import gen_log_kwargs, logger
 from mne_bids_pipeline._parallel import get_parallel_backend, parallel_func
+from mne_bids_pipeline._reference import _set_eeg_reference
 from mne_bids_pipeline._reject import _get_reject
 from mne_bids_pipeline._report import _open_report
 from mne_bids_pipeline._run import (
@@ -176,7 +177,7 @@ def run_ica(
         these_epochs = make_epochs(
             subject=subject,
             session=session,
-            task=cfg.all_tasks[0],
+            task=cfg.runs_tasks[0][1],
             conditions=cfg.conditions,
             raw=raw,
             event_id=event_id,
@@ -209,12 +210,7 @@ def run_ica(
     del run
     assert epochs is not None
 
-    # Set an EEG reference
-    if "eeg" in cfg.ch_types:
-        projection = True if cfg.eeg_reference == "average" else False
-        epochs.set_eeg_reference(cfg.eeg_reference, projection=projection)
-        if cfg.ica_use_icalabel:
-            epochs.apply_proj()  # Apply the reference projection
+    _set_eeg_reference(epochs, cfg=cfg, apply=cfg.ica_use_icalabel)
 
     ar_reject_log = ar_n_interpolate_ = None
     if cfg.ica_reject == "autoreject_local":
@@ -336,7 +332,7 @@ def run_ica(
         exec_params=exec_params,
         subject=subject,
         session=session,
-        task=cfg.all_tasks[0],
+        task=cfg.runs_tasks[0][1],
     ) as report:
         report.add_epochs(
             epochs=epochs,
@@ -385,7 +381,7 @@ def get_config(
     cfg = SimpleNamespace(
         conditions=config.conditions,
         runs_tasks=get_runs_tasks(
-            config=config, subject=subject, session=session, which=("runs", "rest")
+            config=config, subject=subject, session=session, which=("runs",)
         ),
         task_is_rest=config.task_is_rest,
         ica_h_freq=config.ica_h_freq,
@@ -405,6 +401,7 @@ def get_config(
         epochs_tmin=epochs_tmin,
         epochs_tmax=epochs_tmax,
         eeg_reference=get_eeg_reference(config),
+        eeg_online_reference_channel=config.eeg_online_reference_channel,
         processing="filt" if config.regress_artifact is None else "regress",
         _epochs_split_size=config._epochs_split_size,
         **_epochs_kwargs(config=config),
@@ -426,7 +423,7 @@ def main(*, config: SimpleNamespace) -> None:
         )
         logs = parallel(
             run_func(
-                cfg=get_config(config=config, subject=subject),
+                cfg=get_config(config=config, subject=subject, session=session),
                 exec_params=config.exec_params,
                 subject=subject,
                 session=session,

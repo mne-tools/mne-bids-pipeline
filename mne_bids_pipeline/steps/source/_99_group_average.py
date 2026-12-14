@@ -6,10 +6,10 @@ Source estimates are morphed to the ``fsaverage`` brain.
 from types import SimpleNamespace
 
 import mne
-import numpy as np
 from mne_bids import BIDSPath
 
 from mne_bids_pipeline._config_utils import (
+    _allow_missing_sessions,
     _bids_kwargs,
     _get_sst,
     get_fs_subject,
@@ -180,12 +180,11 @@ def run_average(
     # for each session, only use subjects who actually have data for that session
     subjects = get_subjects_given_session(cfg, session)
     for condition in conditions:
-        stc = np.array(
-            [
-                mne.read_source_estimate(in_files.pop(f"{this_subject}-{condition}"))
-                for this_subject in subjects
-            ]
-        ).mean(axis=0)
+        stcs = [
+            mne.read_source_estimate(in_files.pop(f"{this_subject}-{condition}"))
+            for this_subject in subjects
+        ]
+        stc = sum(stcs[1:], stcs[0]) / len(stcs)
         out_files[condition] = _stc_path(
             cfg=cfg,
             subject=subject,
@@ -233,14 +232,16 @@ def run_average(
 def get_config(
     *,
     config: SimpleNamespace,
+    task: str | None = None,
 ) -> SimpleNamespace:
+    subjects_sessions = get_subjects_sessions(config, task=task)
     cfg = SimpleNamespace(
         conditions=config.conditions,
         inverse_method=config.inverse_method,
         fs_subjects_dir=get_fs_subjects_dir(config),
         subjects=get_subjects(config=config),
-        subjects_sessions=get_subjects_sessions(config),
-        allow_missing_sessions=config.allow_missing_sessions,
+        subjects_sessions=subjects_sessions,
+        allow_missing_sessions=_allow_missing_sessions(config, subjects_sessions),
         contrasts=config.contrasts,
         report_stc_n_time_points=config.report_stc_n_time_points,
         smoothing_steps=config.smoothing_steps,
@@ -285,9 +286,10 @@ def main(*, config: SimpleNamespace) -> None:
             )
             for subject, session, task in sst
         )
+    cfgs = {task: get_config(config=config, task=task) for task in config.all_tasks}
     logs += [
         run_average(
-            cfg=cfg,
+            cfg=cfgs[task],
             exec_params=exec_params,
             session=session,
             subject=average_subj,
@@ -295,5 +297,6 @@ def main(*, config: SimpleNamespace) -> None:
         )
         for session in all_sessions
         for task in config.all_tasks
+        if get_subjects_given_session(cfgs[task], session)
     ]
     save_logs(config=config, logs=logs)

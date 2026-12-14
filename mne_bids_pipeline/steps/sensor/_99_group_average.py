@@ -16,6 +16,7 @@ from mne_bids import BIDSPath
 from scipy.io import loadmat, savemat
 
 from mne_bids_pipeline._config_utils import (
+    _allow_missing_sessions,
     _bids_kwargs,
     _get_task_conditions_dict,
     _get_task_contrasts,
@@ -191,7 +192,9 @@ def average_evokeds(
         # construct the common part of the titles
         _title = f"N = {n_subjects}"
         if n_missing := (len(cfg.subjects) - n_subjects):
-            _title += f"{n_missing} subjects excluded due to missing session data"
+            _title += (
+                f" ({n_missing} subject{_pl(n_missing)} excluded due to missing data)"
+            )
         for condition, evoked in zip(conditions, evokeds):
             prefix, extra_tags = _get_prefix_tags(
                 cfg=cfg, task=task, condition=condition
@@ -714,8 +717,8 @@ def average_full_epochs_decoding(
     # Now we can calculate some descriptive statistics on the mean scores.
     if n_subjects:
         contrast_score_stats["mean"] = mean_scores.mean()
-        contrast_score_stats["mean_min"] = mean_scores.min()
-        contrast_score_stats["mean_max"] = mean_scores.max()
+        contrast_score_stats["mean_min"] = np.min(mean_scores)
+        contrast_score_stats["mean_max"] = np.max(mean_scores)
 
         # Finally, bootstrap the mean, and calculate the
         # SD of the bootstrapped distribution: this is the standard error of
@@ -1116,10 +1119,11 @@ def get_config(
     config: SimpleNamespace,
     task: str | None,
 ) -> SimpleNamespace:
+    subjects_sessions = get_subjects_sessions(config, task=task)
     cfg = SimpleNamespace(
         subjects=get_subjects(config),
-        subjects_sessions=get_subjects_sessions(config),
-        allow_missing_sessions=config.allow_missing_sessions,
+        subjects_sessions=subjects_sessions,
+        allow_missing_sessions=_allow_missing_sessions(config, subjects_sessions),
         conditions=_get_task_conditions_dict(conditions=config.conditions, task=task),
         contrasts=_get_task_contrasts(contrasts=config.contrasts, task=task),
         epochs_tmin=_get_task_float(config.epochs_tmin, task=task),
@@ -1176,7 +1180,7 @@ def _run_decoding(*, config: SimpleNamespace, task: str | None) -> None:
         config=config,
         task=task,
     )
-    sessions = get_sessions(config=config)
+    sessions = [s for s in get_sessions(config) if get_subjects_given_session(cfg, s)]
     if cfg.decode or cfg.decoding_csp:
         decoding_contrasts = _get_task_decoding_contrasts(config=cfg, task=task)
     else:

@@ -23,7 +23,6 @@ from ._config_utils import (
     _get_task_baseline,
     _get_task_float,
     _validate_contrasts,
-    get_eog_channels,
     get_subjects_sessions,
     get_tasks,
 )
@@ -131,6 +130,12 @@ def _import_config(
     ) + extra_exec_params_keys
     in_both = {"deriv_root"}
     exec_params = SimpleNamespace(**{k: getattr(config, k) for k in keys})
+    if config.eeg_online_reference_channel is not None:  # flat until avg ref applied
+        exec_params.ignore_warnings = (
+            *exec_params.ignore_warnings,
+            "value in (spectrum|PSD) for channel "
+            + re.escape(config.eeg_online_reference_channel),
+        )
     override_keys = ("subjects",)
     exec_params.overrides = SimpleNamespace(
         **{k: getattr(overrides, k) for k in override_keys if hasattr(overrides, k)}
@@ -293,6 +298,33 @@ def _update_with_user_config(
     return user_names
 
 
+def _check_sub_ses_dict(
+    *, config: SimpleNamespace, name: str, require_all: bool
+) -> None:
+    value = getattr(config, name)
+    if not isinstance(value, dict) or not value:
+        return
+    pattern = re.compile(r"^sub-[A-Za-z\d]+(_ses-[A-Za-z\d]+)?$")
+    indent = "\n  "
+    if bad := sorted(
+        repr(key) for key in value if key != "default" and not pattern.match(key)
+    ):
+        raise ConfigError(
+            f"Malformed keys in {name} dict, must be sub-<subject>, "
+            f"sub-<subject>_ses-<session>, or default:{indent}{indent.join(bad)}"
+        )
+    if not require_all or "default" in value:
+        return
+    missing = [
+        f"sub-{sub}" if ses is None else f"sub-{sub}_ses-{ses}"
+        for sub, sessions in get_subjects_sessions(config).items()
+        for ses in sessions
+        if f"sub-{sub}" not in value and f"sub-{sub}_ses-{ses}" not in value
+    ]
+    if missing:
+        raise ConfigError(f"Missing entries in {name}:{indent}{indent.join(missing)}")
+
+
 def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None:
     _pydantic_validate(config=config, config_path=config_path)
 
@@ -388,59 +420,20 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
             "cannot compute time-weighted average head position (mf_destination='twa') "
             "without movement compensation. Please set `mf_mc=True` in your config."
         )
-    # if `dict` passed for ssp_ecg_channel, make sure its keys are valid
-    if config.ssp_ecg_channel and isinstance(config.ssp_ecg_channel, dict):
-        pattern = re.compile(r"^sub-[A-Za-z\d]+(_ses-[A-Za-z\d]+)?$")
-        matches = set(filter(pattern.match, config.ssp_ecg_channel)).union("default")
-        newline_indent = "\n  "
-        if mismatch := (set(config.ssp_ecg_channel) - matches):
-            raise ConfigError(
-                "Malformed keys in ssp_ecg_channel dict:\n  "
-                f"{newline_indent.join(sorted(mismatch))}"
-            )
-        # also make sure there are values for all subjects/sessions:
-        missing = list()
-        subjects_sessions = get_subjects_sessions(config)
-        for sub, sessions in subjects_sessions.items():
-            for ses in sessions:
-                if (
-                    f"sub-{sub}" not in config.ssp_ecg_channel
-                    and f"sub-{sub}_ses-{ses}" not in config.ssp_ecg_channel
-                ):
-                    missing.append(
-                        f"sub-{sub}" if ses is None else f"sub-{sub}_ses-{ses}"
-                    )
-        if missing:
-            raise ConfigError(
-                f"Missing entries in ssp_ecg_channel:\n  {newline_indent.join(missing)}"
-            )
-
-    # if `dict` passed for eog_channel, make sure its keys are valid
-    if config.eog_channels and isinstance(config.eog_channels, dict):
-        pattern = re.compile(r"^sub-[A-Za-z\d]+(_ses-[A-Za-z\d]+)?$")
-        matches = set(filter(pattern.match, config.eog_channels)).union({"default"})
-        newline_indent = "\n  "
-
-        if mismatch := (set(config.eog_channels) - matches):
-            raise ConfigError(
-                "Malformed keys in eog_channels dict, "
-                "must be sub-<subject> or sub-<subject>_ses-<session>:\n  "
-                f"{newline_indent.join(sorted(repr(miss) for miss in mismatch))}"
-            )
-        # also make sure there are values for all subjects/sessions:
-        missing = list()
-        subjects_sessions = get_subjects_sessions(config)
-        for sub, sessions in subjects_sessions.items():
-            try:
-                for sess in sessions:
-                    get_eog_channels(config.eog_channels, subject=sub, session=sess)
-            except KeyError:
-                missing.append(f"sub-{sub}" if ses is None else f"sub-{sub}_ses-{ses}")
-
-        if missing:
-            raise ConfigError(
-                f"Missing entries in eog_channels:\n  {newline_indent.join(missing)}"
-            )
+    for name, require_all in (
+        ("ssp_ecg_channel", True),
+        ("eog_channels", True),
+        ("mf_mc_adjust_dig", False),  # missing means False
+    ):
+        _check_sub_ses_dict(config=config, name=name, require_all=require_all)
+    adjust_digs = config.mf_mc_adjust_dig
+    if not isinstance(adjust_digs, dict):
+        adjust_digs = {"": adjust_digs}
+    if "per-coil" in adjust_digs.values() and not check_version("mne", "1.14"):
+        raise ConfigError(
+            'mf_mc_adjust_dig="per-coil" requires MNE-Python >= 1.14, got '
+            f"{mne.__version__}"
+        )
 
     reject = config.reject
     ica_reject = config.ica_reject

@@ -28,6 +28,7 @@ mf_st_duration = 10
 mf_int_order = 6  # lower for smaller heads
 mf_mc_t_step_min = 0.5  # just for speed!
 mf_mc_t_window = 0.2  # cleaner cHPI filtering on this dataset
+mf_mc_adjust_dig = {"sub-102": True}  # per-subject (here, the only one)
 mf_filter_chpi = True  # even though we lowpass, set to True for test coverage
 mf_mc_rotation_velocity_limit = 30.0  # deg/s for annotations
 mf_mc_translation_velocity_limit = 20e-3  # m/s

@@ -9,6 +9,7 @@ from mne import Covariance
 from mne_bids import BIDSPath
 
 from mne_bids_pipeline.typing import (
+    AdjustDigT,
     BaselineTypeT,
     ConditionsTypeT,
     ContrastSequenceT,
@@ -88,6 +89,18 @@ allow_missing_sessions: bool = False
 """
 Whether to continue processing the dataset if some combinations of `subjects` and
 `sessions` are missing.
+"""
+
+allow_missing_tasks: bool = False
+"""
+Whether to continue processing the dataset if some subjects (or sessions) are
+missing some of the requested [`task`][mne_bids_pipeline._config.task]s (if `False`,
+an error is raised). If `True`, each subject/session is processed with the tasks it
+has, the Maxwell filter reference task
+([`mf_reference_task`][mne_bids_pipeline._config.mf_reference_task]) falls back to
+the first available task, and the group average of each task uses the subjects that
+have it. A session with none of the requested tasks is treated as a missing session
+(see [`allow_missing_sessions`][mne_bids_pipeline._config.allow_missing_sessions]).
 """
 
 task: str | Sequence[str] = ""
@@ -340,6 +353,20 @@ The EEG reference to use. If `average`, will use the average reference,
 i.e. the average across all channels. If a string, must be the name of a single
 channel. To use multiple channels as reference, set to a list of channel names.
 
+!!! warning
+    For `average`, if the online (recording) reference electrode is not a channel
+    in the data, set
+    [`eeg_online_reference_channel`][mne_bids_pipeline._config.eeg_online_reference_channel]
+    so it is included in the average; otherwise sensor-space values will be off
+    (see [mne-python#13618](https://github.com/mne-tools/mne-python/issues/13618)).
+
+!!! warning
+    The reference is set on the epochs and, when
+    [`spatial_filter`][mne_bids_pipeline._config.spatial_filter] is `"ica"` or
+    `"ssp"`, on the cleaned continuous data (`*_proc-clean_raw.fif`). If
+    `spatial_filter` is `None`, the continuous data (e.g., `*_proc-filt_raw.fif`)
+    are not re-referenced.
+
 ???+ example "Example"
     Use the average reference:
     ```python
@@ -354,6 +381,27 @@ channel. To use multiple channels as reference, set to a list of channel names.
     Use the average of the `P9` and `P10` channels as reference:
     ```python
     eeg_reference = ['P9', 'P10']
+    ```
+"""
+
+eeg_online_reference_channel: str | None = None
+"""
+Name of the online (recording) reference electrode. If it is not a channel in the
+data, it is added as a flat channel before setting an
+[average reference][mne_bids_pipeline._config.eeg_reference] so that it is included
+in the average. If `None` (default), no channel is added. Ignored for other
+references.
+
+The channel is kept in the epochs (it is needed by the average reference
+projector). Its position is taken from the reference digitization point if there
+is one (e.g., MEGIN/Neuromag data); otherwise it has none. When the reference is
+applied directly, as for
+[`ica_use_icalabel`][mne_bids_pipeline._config.ica_use_icalabel], it is dropped
+afterward, giving full-rank data.
+
+???+ example "Example"
+    ```python
+    eeg_online_reference_channel = "Cz"
     ```
 """
 
@@ -847,6 +895,27 @@ mf_mc_dist_limit: float = 0.005
 Minimum distance (m) to accept for cHPI position fitting.
 """
 
+mf_mc_adjust_dig: AdjustDigT | dict[str, AdjustDigT] = False
+"""
+Whether to adjust the cHPI coil digitization locations based on the coil positions
+localized at the start of each recording before fitting head positions. Useful when
+the digitized coil locations are inaccurate. Passed as `adjust_dig` to
+`mne.chpi.compute_chpi_locs` and `mne.chpi.compute_head_pos`. If `True`, coils are
+adjusted only when the summed discrepancy over all coils exceeds the stored limit; if
+`"per-coil"` (requires MNE-Python >= 1.14), every coil whose discrepancy exceeds the
+limit is adjusted regardless of the total.
+
+If `dict`, keys must have the form `"sub-X"` or `"sub-X_ses-Y"` (which takes
+precedence), plus optionally `"default"` for all other subjects/sessions. Subjects and
+sessions without an entry use `"default"` if given, else `False`.
+
+???+ example "Example"
+    Adjust the digitization only for sub-04 and for session 1 of sub-05:
+    ```python
+    mf_mc_adjust_dig = {"sub-04": True, "sub-05_ses-1": "per-coil"}
+    ```
+"""
+
 mf_mc_weighted: bool = True
 """
 Whether to use smooth weighting for HPI during movement compensation.
@@ -1305,6 +1374,7 @@ Keyword arguments to pass to the `mne.preprocessing.EOGRegression` model used
 in `mne.preprocessing.regress_artifact`. If `None`, no time-domain regression will
 be applied. Note that any channels picked in `regress_artifact["picks_artifact"]` will
 have the same time-domain filters applied to them as the experimental data.
+If these channels are missing from the empty-room recording, it is left unregressed.
 
 Artifact regression is applied before SSP or ICA.
 

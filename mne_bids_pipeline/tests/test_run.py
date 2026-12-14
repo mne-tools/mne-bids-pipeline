@@ -1,6 +1,7 @@
 """Download test data and run a test suite."""
 
 import contextlib
+import datetime
 import os
 import re
 import shutil
@@ -12,13 +13,20 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 import mne
+import numpy as np
 import pandas as pd
 import pytest
 from h5io import read_hdf5
-from mne_bids import BIDSPath, get_bids_path_from_fname
+from mne_bids import BIDSPath, get_bids_path_from_fname, write_raw_bids
 
 from mne_bids_pipeline._config_import import _import_config
-from mne_bids_pipeline._config_utils import _get_ssrt
+from mne_bids_pipeline._config_utils import (
+    _get_ssrt,
+    _get_sst,
+    get_mf_reference_run_task,
+    get_runs_tasks,
+    get_subjects_sessions,
+)
 from mne_bids_pipeline._download import main as download_main
 from mne_bids_pipeline._main import main
 from mne_bids_pipeline._report import _run_sort_key
@@ -354,11 +362,16 @@ def test_run(
             assert keys == sorted(keys), (prefix, runs)
 
 
+# subject -> session -> task -> runs
+_LayoutT = dict[str, dict[str | None, dict[str, tuple[str | None, ...]]]]
+
+
 def _make_fake_bids_dataset(
     bids_root: Path,
     *,
-    subjects: list[str],
-    task: str,
+    layout: _LayoutT | None = None,
+    subjects: list[str] | None = None,
+    task: str | None = None,
     sessions: tuple[str | None, ...] = (None,),
     runs: tuple[str | None, ...] = (None,),
     suffixes: tuple[str, ...] = (
@@ -369,6 +382,7 @@ def _make_fake_bids_dataset(
         "eeg.eeg",
         "eeg.json",
     ),
+    readable: bool = False,
 ) -> None:
     """Create a minimal fake BIDS EEG dataset with empty (invalid) data files.
 
@@ -376,23 +390,58 @@ def _make_fake_bids_dataset(
     actually reading them fails "for real" if a test goes that far. This matters
     for on_error tests: the failure needs to reproduce even inside separate
     (loky) worker processes, which a monkeypatched function would not.
+
+    Give either ``layout`` or, as shorthand for a full cross of one task,
+    ``subjects`` and ``task`` (plus maybe ``sessions`` and ``runs``).
+
+    With ``readable=True``, write short random EEG recordings (with "zzz" events)
+    instead, so that the pipeline can actually process them.
     """
-    for subject in subjects:
-        sub = f"sub-{subject}"
-        for session in sessions:
-            ses_entity = f"_ses-{session}" if session is not None else ""
-            eeg_dir = (
-                f"{sub}/ses-{session}/eeg" if session is not None else f"{sub}/eeg"
-            )
-            for run in runs:
-                run_entity = f"_run-{run}" if run is not None else ""
-                stem = f"{sub}{ses_entity}_task-{task}{run_entity}"
-                for suffix in suffixes:
-                    file_path = bids_root / eeg_dir / f"{stem}_{suffix}"
-                    file_path.parent.mkdir(parents=True, exist_ok=True)
-                    file_path.touch()
+    if layout is None:
+        assert subjects is not None and task is not None
+        layout = {sub: {ses: {task: runs} for ses in sessions} for sub in subjects}
+    for subject, ses_tasks in layout.items():
+        for session, task_runs in ses_tasks.items():
+            for this_task, these_runs in task_runs.items():
+                for run in these_runs:
+                    bids_path = BIDSPath(
+                        root=bids_root,
+                        subject=subject,
+                        session=session,
+                        task=this_task,
+                        run=run,
+                        datatype="eeg",
+                        check=False,
+                    )
+                    if readable:
+                        _write_fake_eeg(bids_path)
+                        continue
+                    bids_path.directory.mkdir(parents=True, exist_ok=True)
+                    for suffix in suffixes:
+                        (bids_path.directory / f"{bids_path.basename}_{suffix}").touch()
     for _file in ("dataset_description.json", "participants.tsv", "participants.json"):
         (bids_root / _file).touch()
+
+
+def _write_fake_eeg(bids_path: BIDSPath) -> None:
+    ch_names = ["Fz", "Cz", "Pz", "Oz", "F3", "F4", "C3", "C4", "P3", "P4"]
+    sfreq = 100.0
+    info = mne.create_info(ch_names, sfreq, "eeg")
+    rng = np.random.default_rng(0)
+    raw = mne.io.RawArray(rng.normal(0, 1e-5, (len(ch_names), 6000)), info)
+    raw.set_montage("easycap-M1")
+    raw.set_meas_date(datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC))
+    raw.set_annotations(mne.Annotations(np.arange(2.0, 58.0, 1.0), 0.0, "zzz"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # conversion to BrainVision etc.
+        write_raw_bids(
+            raw,
+            bids_path,
+            format="BrainVision",
+            allow_preload=True,
+            overwrite=True,
+            verbose=False,
+        )
 
 
 def _write_pipeline_config(
@@ -426,6 +475,20 @@ def _write_pipeline_config(
     config_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _fake_study(
+    tmp_path: Path, *, config: dict[str, Any], **dataset: Any
+) -> tuple[Path, Path, Path]:
+    """Make a fake dataset and its config; return config_path, bids_root, deriv_root."""
+    bids_root = tmp_path / "fake"
+    deriv_root = tmp_path / "derivatives"
+    config_path = tmp_path / "config.py"
+    _make_fake_bids_dataset(bids_root, **dataset)
+    _write_pipeline_config(
+        config_path, bids_root=bids_root, deriv_root=deriv_root, **config
+    )
+    return config_path, bids_root, deriv_root
+
+
 @pytest.mark.parametrize("allow_missing_sessions", (False, True))
 def test_missing_sessions(
     monkeypatch: pytest.MonkeyPatch,
@@ -434,43 +497,144 @@ def test_missing_sessions(
     allow_missing_sessions: bool,
 ) -> None:
     """Test the `allow_missing_sessions` config variable."""
-    dataset = "fake"
-    bids_root = tmp_path / dataset
     # Only session "a" gets data on disk; session "b" is deliberately missing.
-    _make_fake_bids_dataset(bids_root, subjects=["1"], task="foo", sessions=("a",))
+    config_path, bids_root, _ = _fake_study(
+        tmp_path,
+        subjects=["1"],
+        task="foo",
+        sessions=("a",),
+        config=dict(
+            interactive=False,
+            subjects=["1"],
+            sessions=["a", "b"],
+            allow_missing_sessions=allow_missing_sessions,
+        ),
+    )
     for suffix in ("json", "tsv"):
         (bids_root / "sub-1" / f"sub-1_sessions.{suffix}").touch()
-    # fake a config file (can't use static file because `bids_root` is in `tmp_path`)
-    config_path = tmp_path / "fake_config_missing_session.py"
-    _write_pipeline_config(
-        config_path,
-        bids_root=bids_root,
-        deriv_root=tmp_path / "derivatives" / "mne-bids-pipeline" / dataset,
-        interactive=False,
-        subjects=["1"],
-        sessions=["a", "b"],
-        allow_missing_sessions=allow_missing_sessions,
-    )
-    # set up the context handler
     context = (
         contextlib.nullcontext()
         if allow_missing_sessions
         else pytest.raises(RuntimeError, match=r"Subject 1 is missing session \['b'\]")
     )
-    # run
-    command = [
-        "mne_bids_pipeline",
-        str(config_path),
-        "--steps=init/_01_init_derivatives_dir",
+    with context:
+        _run_main(monkeypatch, capsys, config_path, "init/_01_init_derivatives_dir")
+
+
+_N: tuple[str | None, ...] = (None,)
+_R: tuple[str | None, ...] = ("01", "02")
+_TASK_LAYOUT: _LayoutT = {
+    "1": {"a": dict(A=_N, B=_N), "b": dict(A=_N, B=_N)},  # complete
+    "2": {"a": dict(B=_N), "b": dict(A=_N, B=_N)},  # first (reference) missing
+    "3": {"a": dict(A=_N, B=_N), "b": dict(A=_N)},  # second missing
+    "4": {"a": dict(A=_N, B=_N), "b": dict(C=_N)},  # none requested in ses-b
+    "5": {"a": dict(B=_R), "b": dict(A=_R, B=_R)},  # run entities
+}
+
+
+@pytest.mark.parametrize("allow_missing_tasks", (False, True))
+def test_missing_tasks_enumeration(tmp_path: Path, allow_missing_tasks: bool) -> None:
+    """Test that enumeration only yields the tasks a subject/session has."""
+    config_path, _, _ = _fake_study(
+        tmp_path,
+        layout=_TASK_LAYOUT,
+        config=dict(
+            task=["A", "B"],
+            sessions=["a", "b"],
+            contrasts={},
+            allow_missing_sessions=True,
+            allow_missing_tasks=allow_missing_tasks,
+        ),
+    )
+    config = _import_config(config_path=config_path)
+    if not allow_missing_tasks:
+        with pytest.raises(RuntimeError, match=r"Subject 2 session a is missing task"):
+            get_subjects_sessions(config)
+        return
+    want_ss = {"1": ("a", "b"), "2": ("a", "b"), "3": ("a", "b"), "4": ("a",)}
+    want_ss["5"] = ("a", "b")
+    assert get_subjects_sessions(config) == want_ss
+    want_a = {"1": ("a", "b"), "2": ("b",), "3": ("a", "b"), "4": ("a",), "5": ("b",)}
+    assert get_subjects_sessions(config, task="A") == want_a
+    assert get_subjects_sessions(config, task="B")["3"] == ("a",)
+    want_sst = [
+        (sub, ses, task)
+        for sub, sess in want_ss.items()
+        for ses in sess
+        for task in _TASK_LAYOUT[sub][ses]
     ]
-    if "--pdb" in sys.argv:
-        command.append("--n_jobs=1")
-    monkeypatch.setenv("_MNE_BIDS_STUDY_TESTING", "true")
-    monkeypatch.setattr(sys, "argv", command)
-    with capsys.disabled():
-        print()
-        with context:
-            main()
+    assert _get_sst(config=config) == want_sst
+    for sub, sess in want_ss.items():
+        for ses in sess:
+            want = tuple(
+                (run, task)
+                for task, runs in _TASK_LAYOUT[sub][ses].items()
+                for run in runs
+            )
+            got = get_runs_tasks(
+                config=config, subject=sub, session=ses, which=("runs",)
+            )
+            assert got == want, (sub, ses)
+            ref = get_mf_reference_run_task(config=config, subject=sub, session=ses)
+            assert ref == want[0], (sub, ses)  # first available, "A" if present
+    config.mf_reference_task = "B"  # falls back to A
+    assert get_mf_reference_run_task(config=config, subject="3", session="b")[1] == "A"
+    config.mf_reference_task, config.mf_reference_run = "A", "03"
+    with pytest.raises(ValueError, match="runs for task 'B'"):
+        get_mf_reference_run_task(config=config, subject="5", session="a")
+
+
+def test_missing_tasks(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Test running the pipeline when a subject lacks the first task."""
+    config_path, _, deriv_root = _fake_study(
+        tmp_path,
+        layout={"1": {None: dict(A=_N, B=_N)}, "2": {None: dict(B=_N)}},
+        readable=True,
+        config=dict(
+            task=["A", "B"],
+            contrasts={},
+            epochs_tmin=-0.1,
+            epochs_tmax=0.3,
+            baseline=(None, 0),
+        ),
+    )
+    with pytest.raises(RuntimeError, match=r"Subject 2 is missing task \['A'\], and"):
+        _run_main(monkeypatch, capsys, config_path, "init")
+    with config_path.open("a") as fid:
+        fid.write("allow_missing_tasks = True\n")
+    _run_main(monkeypatch, capsys, config_path, "preprocessing,sensor")
+    got = {
+        sub: sorted(
+            p.name for p in (deriv_root / f"sub-{sub}" / "eeg").glob("*epo.fif")
+        )
+        for sub in ("1", "2")
+    }
+    assert got == {
+        "1": [f"sub-1_task-{t}_{p}epo.fif" for t in "AB" for p in ("", "proc-clean_")],
+        "2": ["sub-2_task-B_epo.fif", "sub-2_task-B_proc-clean_epo.fif"],
+    }
+    assert (deriv_root / "sub-2" / "eeg" / "sub-2_proc-clean_cov.fif").is_file()
+    # subject report: only task B
+    report = mne.open_report(deriv_root / "sub-2" / "eeg" / "sub-2_report.h5")
+    titles, tags, _ = report.get_contents()
+    strs = titles + [tag for these in tags for tag in these]
+    assert set(re.findall(r"task-[AB]", " ".join(strs))) == {"task-B"}
+    # group: A averages one subject, B both
+    avg_dir = deriv_root / "sub-average" / "eeg"
+    for task, n in (("A", 1), ("B", 2)):
+        fname = avg_dir / f"sub-average_task-{task}_proc-clean_ave.fif"
+        evoked = mne.read_evokeds(fname, condition=0)
+        assert isinstance(evoked, mne.Evoked)
+        assert evoked.nave == n, task  # grand_average sets nave to the N averaged
+    report = mne.open_report(avg_dir / "sub-average_report.h5")
+    titles, _, _ = report.get_contents()
+    assert set(re.findall(r"task-[AB]", " ".join(titles))) == {"task-A", "task-B"}
+    want = "N = 1 (1 subject excluded due to missing data)"
+    assert any(title.endswith(want) for title in titles), titles
 
 
 @pytest.mark.dataset_test
@@ -616,27 +780,17 @@ deriv_root = Path("{new_bids_path.root}") / "derivatives" / "mne-bids-pipeline" 
 )
 def test_all_runs_picked(tmp_path: Path, runs: list[str]) -> None:
     """Test that if a task is given, only runs from that task are scanned."""
-    dataset = "gh-1140"
     subject = "001"
     task = "FCSRT"
     session = "M0"
-    bids_root = tmp_path / dataset
-    _make_fake_bids_dataset(
-        bids_root,
+    config_path, _, _ = _fake_study(  # gh-1140
+        tmp_path,
         subjects=[subject],
         task=task,
         sessions=(session,),
         runs=tuple(f"{r:02d}" for r in runs),
         suffixes=("channels.tsv", "events.tsv", "eeg.vhdr"),
-    )
-    # fake a config file (can't use static file because `bids_root` is in `tmp_path`)
-    config_path = tmp_path / "fake_config_missing_session.py"
-    _write_pipeline_config(
-        config_path,
-        bids_root=bids_root,
-        deriv_root=tmp_path / "derivatives" / "mne-bids-pipeline" / dataset,
-        subjects=[subject],
-        runs="all",
+        config=dict(subjects=[subject], runs="all"),
     )
     config = _import_config(config_path=config_path)
     cfg = get_config_data_quality(config=config, subject=subject, session=session)
@@ -705,19 +859,11 @@ def test_on_error(
     """
     subjects = ["01", "02", "03", "04"] if n_jobs > 1 else ["01", "02"]
     task = "task1"
-    bids_root = tmp_path / "on_error"
-    _make_fake_bids_dataset(bids_root, subjects=subjects, task=task)
-
-    deriv_root = tmp_path / "derivatives" / "mne-bids-pipeline" / "on_error"
-    config_path = tmp_path / "config_on_error.py"
-    _write_pipeline_config(
-        config_path,
-        bids_root=bids_root,
-        deriv_root=deriv_root,
+    config_path, _, deriv_root = _fake_study(
+        tmp_path,
         subjects=subjects,
         task=task,
-        on_error=on_error,
-        n_jobs=n_jobs,
+        config=dict(subjects=subjects, task=task, on_error=on_error, n_jobs=n_jobs),
     )
 
     debug_calls: list[None] = []
@@ -758,20 +904,16 @@ def test_recon_all_on_error(
     """Test that recon-all also honors `on_error` (gh-1022)."""
     subjects = ["01", "02"]
     task = "task1"
-    bids_root = tmp_path / "recon_all_on_error"
-    _make_fake_bids_dataset(bids_root, subjects=subjects, task=task)
-
-    deriv_root = tmp_path / "derivatives" / "mne-bids-pipeline" / "recon_all_on_error"
-    subjects_dir = bids_root / "derivatives" / "freesurfer" / "subjects"
-    config_path = tmp_path / "config_recon_all_on_error.py"
-    _write_pipeline_config(
-        config_path,
-        bids_root=bids_root,
-        deriv_root=deriv_root,
+    config_path, _, _ = _fake_study(
+        tmp_path,
         subjects=subjects,
         task=task,
-        subjects_dir=subjects_dir,
-        on_error=on_error,
+        config=dict(
+            subjects=subjects,
+            task=task,
+            subjects_dir=tmp_path / "fake" / "derivatives" / "freesurfer" / "subjects",
+            on_error=on_error,
+        ),
     )
 
     # Replace the actual recon-all subprocess call with one that fails
@@ -810,25 +952,17 @@ def test_recon_all_skips_existing(
     """Test that recon-all is skipped when its output already exists (gh-1022)."""
     subject = "01"
     task = "task1"
-    bids_root = tmp_path / "recon_all_skip"
-    _make_fake_bids_dataset(bids_root, subjects=[subject], task=task)
-
-    deriv_root = tmp_path / "derivatives" / "mne-bids-pipeline" / "recon_all_skip"
-    subjects_dir = bids_root / "derivatives" / "freesurfer" / "subjects"
+    subjects_dir = tmp_path / "fake" / "derivatives" / "freesurfer" / "subjects"
+    config_path, _, _ = _fake_study(
+        tmp_path,
+        subjects=[subject],
+        task=task,
+        config=dict(subjects=[subject], task=task, subjects_dir=subjects_dir),
+    )
     # Pre-create the sentinel output file that marks recon-all as already done.
     aseg = subjects_dir / f"sub-{subject}" / "mri" / "aparc+aseg.mgz"
     aseg.parent.mkdir(parents=True, exist_ok=True)
     aseg.touch()
-
-    config_path = tmp_path / "config_recon_all_skip.py"
-    _write_pipeline_config(
-        config_path,
-        bids_root=bids_root,
-        deriv_root=deriv_root,
-        subjects=[subject],
-        task=task,
-        subjects_dir=subjects_dir,
-    )
 
     calls: list[None] = []
 

@@ -19,6 +19,7 @@ from mne_bids_pipeline._config_utils import (
     _get_sst,
     _get_task_conditions_dict,
     _get_task_contrasts,
+    _get_tasks_ss,
     get_fs_subject,
     get_fs_subjects_dir,
     get_noise_cov_bids_path,
@@ -70,7 +71,14 @@ def get_input_fnames_make_inverse(
                 processing="clean", suffix="raw", task=cfg.noise_cov
             )
         else:
-            source_info_path_update = dict(suffix="ave", task=cfg.all_tasks[0])
+            task = _get_tasks_ss(
+                root=cfg.bids_root,
+                datatype=cfg.datatype,
+                tasks=cfg.all_tasks,
+                subject=subject,
+                session=session,
+            )[0]
+            source_info_path_update = dict(suffix="ave", task=task)
             # XXX is this the right solution also for noise_cov = 'ad-hoc'?
     else:
         source_info_path_update = cfg.source_info_path_update

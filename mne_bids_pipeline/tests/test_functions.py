@@ -2,7 +2,10 @@
 
 import ast
 import inspect
+from pathlib import Path
+from types import SimpleNamespace
 
+import mne
 import pytest
 
 from mne_bids_pipeline._config_utils import _get_step_modules
@@ -98,3 +101,21 @@ def test_get_config_gets_session(module_name: str) -> None:
             f"{module_name}.main loops over sessions but does not pass them to "
             "get_config"
         )
+
+
+def test_source_group_average_subject_skips_fsaverage(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Test that a --subject run does not fetch fsaverage (gh-1344)."""
+    from mne_bids_pipeline.steps.source import _99_group_average
+
+    def fetch_fsaverage(**kwargs: object) -> None:
+        raise AssertionError("fetch_fsaverage should not be called")
+
+    monkeypatch.setattr(mne.datasets, "fetch_fsaverage", fetch_fsaverage)
+    config = SimpleNamespace(
+        run_source_estimation=True,
+        subjects_dir=tmp_path,
+        exec_params=SimpleNamespace(overrides=SimpleNamespace(subjects=["01"])),
+    )
+    _99_group_average.main(config=config)

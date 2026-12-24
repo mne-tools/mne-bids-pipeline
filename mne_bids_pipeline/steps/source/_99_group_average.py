@@ -120,6 +120,21 @@ def morph_stc(
         subjects_dir=cfg.fs_subjects_dir,
         smooth=cfg.smoothing_steps,
     )
+    out_files["morph"] = BIDSPath(
+        subject=subject,
+        session=session,
+        task=task,
+        acquisition=cfg.acq,
+        run=None,
+        recording=cfg.rec,
+        space=cfg.space,
+        datatype=cfg.datatype,
+        root=cfg.deriv_root,
+        suffix="morph2fsaverage",
+        extension=".h5",
+        check=False,
+    )
+    morph.save(out_files["morph"].fpath, overwrite=True)
     for condition in conditions:
         stc = mne.read_source_estimate(in_files.pop(f"original-{condition}"))
         stc_fsaverage = morph.apply(stc)

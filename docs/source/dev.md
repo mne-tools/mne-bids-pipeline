@@ -49,6 +49,7 @@
 - Fixed bug where [`on_error`][mne_bids_pipeline._config.on_error] `"continue"` and `"debug"` were not respected by the `init` and `freesurfer/recon_all` steps, which could abort the whole run instead of moving on to (or debugging) the next subject (#1022 by @larsoner)
 - The pipeline now recognizes source space files named with a dash between the spacing letters and number (e.g., `sample-oct-6-src.fif`), avoiding needless recomputation (#1047 by @larsoner)
 - Fixed the group-average report titles when subjects are excluded for missing data (e.g., `N = 11 subjects excluded …` for one of two subjects), and the [`mf_reference_run`][mne_bids_pipeline._config.mf_reference_run] error message, which now names the task whose runs were checked (#1338 by @larsoner)
+- Fixed ICA fitting dropping EEG channels from simultaneous MEG+EEG data when `"eeg"` is in [`ch_types`][mne_bids_pipeline._config.ch_types] (#1348 by @Abhaysiri)
 
 [//5]: # (### :books: Documentation)
 

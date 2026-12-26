@@ -122,7 +122,7 @@ def run_ica(
         # the EEG data here to avoid issues with ICA application later.
         # picking just the cfg.datatype will exclude stuff like EOG channels that
         # are needed for analysis.
-        if "eeg" not in cfg.datatype and "eeg" in picks:
+        if "eeg" not in cfg.ch_types and "eeg" in picks:
             picks.remove("eeg")
         raw.pick(picks=picks).load_data()
 

@@ -57,6 +57,16 @@ def make_epochs(
         stop = raw.times[-1] - rest_epochs_duration
         assert tmin == 0.0, "epochs_tmin must be 0 for rest"
         assert rest_epochs_overlap is not None, "epochs_overlap cannot be None for rest"
+        step = rest_epochs_duration - rest_epochs_overlap
+        # Ending one sample before the next epoch is okay (plus half a sample for
+        # rounding)
+        if step - tmax > 1.5 / raw.info["sfreq"]:
+            raise ValueError(
+                f"Resting-state epochs start every {step} s but end after "
+                f"epochs_tmax={tmax} s, so the data in between would be skipped. "
+                "Please set epochs_tmax to None or to at least "
+                "rest_epochs_duration - rest_epochs_overlap."
+            )
         events = mne.make_fixed_length_events(
             raw,
             id=3000,

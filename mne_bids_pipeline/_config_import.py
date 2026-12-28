@@ -273,7 +273,11 @@ def _update_with_user_config(
         config.deriv_root = config.bids_root / "derivatives" / config.PIPELINE_NAME
     config.deriv_root = pathlib.Path(config.deriv_root).expanduser().resolve()
 
-    # 5. Consistency
+    # 5. Defaults that depend on other options
+    if config.epochs_tmax is None:
+        config.epochs_tmax = config.rest_epochs_duration if config.task_is_rest else 0.5
+
+    # 6. Consistency
     log_kwargs = dict(emoji="override")
     if config.interactive:
         if config.on_error != "debug":
@@ -505,6 +509,12 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
             "update MNE-BIDS (or if on the latest version, install the dev version)."
         )
 
+    if config.task_is_rest and config.rest_epochs_duration is None:
+        raise ValueError(
+            "Please set `rest_epochs_duration` in your configuration when "
+            "`task_is_rest` is True."
+        )
+
     for task in tasks:
         bl = _get_task_baseline(baseline=config.baseline, task=task)
         tmin = _get_task_float(config.epochs_tmin, task=task)
@@ -533,13 +543,6 @@ def _check_config(config: SimpleNamespace, config_path: PathLike | None) -> None
         raise ValueError(
             "cluster_n_permutations is not big enough to calculate "
             "the p-values accurately."
-        )
-
-    # Another check that depends on some of the functions defined above
-    if config.task_is_rest and config.rest_epochs_duration is None:
-        raise ValueError(
-            "Please set `rest_epochs_duration` in your configuration when "
-            "`task_is_rest` is True."
         )
 
     if not config.task_is_rest and config.conditions is None:

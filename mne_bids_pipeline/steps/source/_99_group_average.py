@@ -257,15 +257,15 @@ def main(*, config: SimpleNamespace) -> None:
         logger.info(**gen_log_kwargs(message=msg, subject=average_subj))
         return
 
-    mne.datasets.fetch_fsaverage(subjects_dir=get_fs_subjects_dir(config))
-    cfg = get_config(config=config)
     exec_params = config.exec_params
-    all_sessions = get_sessions(config)
-
     if hasattr(exec_params.overrides, "subjects"):
         msg = "Skipping, --subject is set …"
         logger.info(**gen_log_kwargs(message=msg, subject=average_subj))
         return
+
+    mne.datasets.fetch_fsaverage(subjects_dir=get_fs_subjects_dir(config))
+    cfg = get_config(config=config)
+    all_sessions = get_sessions(config)
 
     logs = list()
     sst = _get_sst(config=config)

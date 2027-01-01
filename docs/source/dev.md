@@ -33,6 +33,7 @@
 ### :bug: Bug fixes
 
 - Fixed ICA fitting crashing for a session that lacks a run present in another session of the same subject: the step looked up the runs of all of the subject's sessions instead of only the current one (#1339 by @funkekaiser)
+- Fixed a single-subject run (`--subject`) fetching `fsaverage` in the source-level group average step, which it skips anyway; this could fail without internet access or with a read-only `fsaverage` directory (#1345 by @alanasung)
 - Fixed config validation of subject/session dicts: [`ssp_ecg_channel`][mne_bids_pipeline._config.ssp_ecg_channel] now accepts the documented `"default"` key, and a missing subject in [`eog_channels`][mne_bids_pipeline._config.eog_channels] now raises an informative error instead of crashing (#1338 by @larsoner)
 - Fixed bug where the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for the empty-room or resting-state noise covariance) did not have [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] applied (#1323 by @larsoner)
 - Fixed crashes with [`regress_artifact`][mne_bids_pipeline._config.regress_artifact] when the artifact channels are missing from the empty-room recording (which is now left unregressed) or when the filtered data were split across multiple files (#1323 by @larsoner)

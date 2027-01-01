@@ -835,6 +835,44 @@ def _run_main(
         main()
 
 
+@pytest.mark.filterwarnings("ignore:Channel locations not available:RuntimeWarning")
+def test_ica_keeps_eeg_in_meg_eeg_data(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+) -> None:
+    """Test that ICA uses EEG channels recorded along with MEG (gh-1343)."""
+    ch_types = ["mag"] * 4 + ["eeg"] * 4
+    ch_names = [f"MEG{ii:04d}" for ii in range(4)] + ["Fz", "Cz", "Pz", "Oz"]
+    info = mne.create_info(ch_names, 100.0, ch_types)
+    data = np.random.default_rng(0).standard_normal((len(ch_names), 6000))
+    data *= np.array([1e-12 if kind == "mag" else 1e-5 for kind in ch_types])[:, None]
+    raw = mne.io.RawArray(data, info)
+    raw.info["line_freq"] = 50.0
+    raw.set_montage("easycap-M1")
+    raw.set_annotations(mne.Annotations(np.arange(2.0, 58.0, 1.0), 0.0, "zzz"))
+    config_path, bids_root, deriv_root = (
+        tmp_path / "config.py",
+        tmp_path / "fake",
+        tmp_path / "derivatives",
+    )
+    bids_path = BIDSPath(root=bids_root, subject="01", task="av", datatype="meg")
+    write_raw_bids(raw, bids_path, format="FIF", allow_preload=True, verbose=False)
+    _write_pipeline_config(
+        config_path,
+        bids_root=bids_root,
+        deriv_root=deriv_root,
+        ch_types=["meg", "eeg"],
+        data_type="meg",
+        spatial_filter="ica",
+        ica_n_components=4,
+    )
+    steps = "init,preprocessing/_01a,preprocessing/_04,preprocessing/_06a1"
+    _run_main(monkeypatch, capsys, config_path, steps)
+    (ica_path,) = deriv_root.rglob("*_proc-icafit_ica.fif")
+    assert mne.preprocessing.read_ica(ica_path).ch_names == ch_names
+
+
 @pytest.mark.parametrize(
     ("on_error", "n_jobs"),
     [

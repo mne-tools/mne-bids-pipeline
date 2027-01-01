@@ -59,7 +59,10 @@ def get_input_fnames_find_empty_room(
     except Exception:
         fname = None
     if fname is None:
-        for ci, path in enumerate(bids_path_in.get_empty_room_candidates()):
+        find_candidates = getattr(bids_path_in, "find_empty_room_candidates", None)
+        if find_candidates is None:  # MNE-BIDS < 0.22
+            find_candidates = bids_path_in.get_empty_room_candidates
+        for ci, path in enumerate(find_candidates()):
             in_files[f"empty_room_candidate_{ci}"] = path
     return in_files
 

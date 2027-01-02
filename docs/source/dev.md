@@ -17,6 +17,7 @@
 - Added [`eeg_online_reference_channel`][mne_bids_pipeline._config.eeg_online_reference_channel] to include the online reference electrode as a flat channel when computing an average EEG reference (#1184 by @jschepers and @larsoner)
 - Added [`allow_missing_tasks`][mne_bids_pipeline._config.allow_missing_tasks] to process subjects and sessions that lack some of the requested tasks. Each one is processed with the tasks it has. When it is `False` (the default), such datasets now fail at startup with an error naming the subject, session, and task so they can be added to `exclude_subjects` if needed (#1338 by @larsoner)
 - Added [`mf_mc_adjust_dig`][mne_bids_pipeline._config.mf_mc_adjust_dig] to adjust the cHPI coil digitization locations during head position estimation, optionally for only some subjects or sessions, including `"per-coil"` adjustment with MNE-Python ≥ 1.14 (#1338 by @larsoner)
+- The source morph to `fsaverage` is now saved as `*_morph2fsaverage.h5` in the source group-average step, so it can be reused (#1346 by @sruthisureshkumar-arch)
 
 ### :warning: Behavior changes
 

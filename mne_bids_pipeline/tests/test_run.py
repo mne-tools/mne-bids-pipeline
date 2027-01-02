@@ -328,6 +328,13 @@ def test_run(
         / "mne-bids-pipeline"
         / test_options.get("dataset", dataset)
     )
+
+    # the morph to fsaverage is saved so that it can be reused (gh-1249)
+    if "source" in steps and "run_source_estimation = False" not in config_data:
+        morph_paths = sorted(deriv_path.rglob("sub-*_morph2fsaverage.h5"))
+        assert len(morph_paths)
+        assert mne.read_source_morph(morph_paths[0]).subject_to == "fsaverage"
+
     report_html_paths = sorted(deriv_path.rglob("sub-*_report.html"))
     if "preprocessing" not in steps:
         # FreeSurfer/BEM-only runs may write no report, or an edge-less recording

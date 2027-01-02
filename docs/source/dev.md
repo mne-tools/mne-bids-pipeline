@@ -23,6 +23,7 @@
 - The default for [`mne_log_level`][mne_bids_pipeline._config.mne_log_level] has been changed from `'error'` to `'warning'` to make possible dataset and processing errors more visible (#1224 by @larsoner)
 - The EEG reference is now also set on the raw data cleaned by ICA or SSP (`*_proc-clean_raw.fif`, also used for resting-state noise covariances), matching the epochs. Previously it was only set there for an average reference with [`ica_use_icalabel`][mne_bids_pipeline._config.ica_use_icalabel] (#1184 by @jschepers and @larsoner)
 - ZapLine line-noise removal now uses `mne-denoise` instead of `meegkit`. [`zapline_fline`][mne_bids_pipeline._config.zapline_fline] continues to control the line frequency and whether ZapLine is enabled; `zapline_iter` has been removed with no direct replacement, and advanced behavior can be configured with [`zapline_extra_kws`][mne_bids_pipeline._config.zapline_extra_kws]. ZapLine and notch filtering cannot be enabled together (#1313 by @BabaSanfour).
+- The default for [`epochs_tmax`][mne_bids_pipeline._config.epochs_tmax] is now `None`, which uses [`rest_epochs_duration`][mne_bids_pipeline._config.rest_epochs_duration] for resting-state data and `0.5` (as before) otherwise. Resting-state epochs that would skip data because `epochs_tmax` is too short now raise an error (#1349 by @Shreyanshsingh23)
 
 ### :package: Requirements
 

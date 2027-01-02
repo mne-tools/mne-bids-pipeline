@@ -1290,10 +1290,12 @@ Can be a dict mapping task names to tmin values.
     ```
 """
 
-epochs_tmax: float | dict[str, float] = 0.5
+epochs_tmax: float | dict[str, float] | None = None
 """
 The end of an epoch, relative to the respective event, in seconds.
-Can be a dict mapping task names to tmax values.
+Can be a dict mapping task names to tmax values. If `None`, use
+[`rest_epochs_duration`][mne_bids_pipeline._config.rest_epochs_duration] for
+resting-state data and `0.5` otherwise.
 
 ???+ example "Example"
     ```python
@@ -1306,7 +1308,9 @@ rest_epochs_duration: float | None = None
 Duration of fixed-length epochs, in seconds. This parameter must be set when
 [`task_is_rest`][mne_bids_pipeline._config.task_is_rest] is `True`. Use
 [`rest_epochs_overlap`][mne_bids_pipeline._config.rest_epochs_overlap] to control
-the overlap between consecutive epochs.
+the overlap between consecutive epochs. The epochs must cover all of the data, so if
+you set [`epochs_tmax`][mne_bids_pipeline._config.epochs_tmax] yourself, it must not
+leave a gap before the next epoch.
 """
 
 rest_epochs_overlap: float | None = None

@@ -22,7 +22,24 @@ def test_rest_epochs_duration_validation(tmp_path: Path) -> None:
     config_path.write_text(
         config_text + "rest_epochs_duration = 30\nrest_epochs_overlap = 0\n"
     )
-    _import_config(config_path=config_path)
+    config = _import_config(config_path=config_path)
+    assert config.epochs_tmax == 30
+
+
+def test_epochs_tmax_default(tmp_path: Path) -> None:
+    """Test that epochs_tmax depends on the data type unless it is set."""
+    config_path = tmp_path / "config.py"
+    task_text = f"bids_root = '{tmp_path}'\nch_types = ['eeg']\nconditions = ['foo']\n"
+    config_path.write_text(task_text)
+    assert _import_config(config_path=config_path).epochs_tmax == 0.5
+
+    rest_text = task_text + (
+        "task_is_rest = True\nrest_epochs_duration = 10\nrest_epochs_overlap = 2\n"
+    )
+    config_path.write_text(rest_text)
+    assert _import_config(config_path=config_path).epochs_tmax == 10
+    config_path.write_text(rest_text + "epochs_tmax = 8\n")
+    assert _import_config(config_path=config_path).epochs_tmax == 8
 
 
 def test_validation(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
